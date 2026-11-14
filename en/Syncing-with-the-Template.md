@@ -27,7 +27,7 @@ In a worktree for the merge, ask an agent to run the [`merge-template`](https://
 
 The skill takes care of these in particular:
 
-- **README**: a derived app's README comes from a dedicated scaffold. Only the bodies of the `app:overview`, `app:development`, and `app:notices` blocks belong to the app; everything else follows the scaffold.
+- **README**: a derived app's README comes from a dedicated scaffold. Only the bodies of the `app:overview`, `app:development`, and `app:notices` blocks belong to the app; everything else follows the scaffold. `README.en.md`, the template's own English introduction, is deleted.
 - **Dependencies**: constraints the template declares are shared, and lockfiles are app-owned. The template's lockfiles are never adopted as they are.
 - **Calibration points**: where shared tests reach app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `tests/Pest.php`, and a few more), the app's values stay.
 - **Migrations**: when the template folds migrations, an app whose production database cannot be rebuilt keeps the ones it already applied.
