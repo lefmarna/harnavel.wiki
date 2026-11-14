@@ -30,11 +30,11 @@ A skill is a procedure for one kind of task. `.claude/skills/` and `.agents/skil
 
 | Skill | Purpose |
 | --- | --- |
-| `project-docs-init` | Initializes a derived app ([[Getting Started|Getting-Started]]) |
-| `merge-template` | Pulls template updates into a derived app ([[Syncing with the Template|Syncing-with-the-Template]]) |
+| `project-docs-init` | Initializes a derived app ([Getting Started](https://github.com/lefmarna/harnavel/wiki/Getting-Started)) |
+| `merge-template` | Pulls template updates into a derived app ([Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template)) |
 | `absorb-from-apps` | Moves generic improvements grown in apps back into the template |
 | `update-laravel-packages` | Updates the template's own Laravel, toolchain, and dependencies (template repository only) |
-| `runtime-investigate` | Investigates a deployed environment ([[Deployment and Operations|Deployment-and-Operations]]) |
+| `runtime-investigate` | Investigates a deployed environment ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
 | `adr-compact` | Compacts ADRs down to the decisions in force |
 
 **Implementation guidance (picked up automatically for related work)**

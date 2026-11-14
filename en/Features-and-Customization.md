@@ -112,7 +112,7 @@ These hold the template's placeholder content. ✓ marks what `project-docs-init
 | X (Twitter) account and the structured-data feature list | `resources/views/app.blade.php`, `resources/views/partials/structured-data.blade.php` |
 | Where sign-in lands | `home` in `config/fortify.php` |
 | Mail sender | `MAIL_FROM_ADDRESS` in `.env` |
-| Domain | `.htaccess`, `.htaccess.develop`, `.github/workflows/delivery.yml` ([[Deployment and Operations|Deployment-and-Operations]]) |
+| Domain | `.htaccess`, `.htaccess.develop`, `.github/workflows/delivery.yml` ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
 | Glossary and decisions ✓ | `GLOSSARY.md`, App ADRs in `docs/adr/` |
 
 When you add or change behavior, the template's rule is to write a failing test first ([[Testing and Quality|Testing-and-Quality]]).

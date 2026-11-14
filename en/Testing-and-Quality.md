@@ -65,7 +65,7 @@ The GitHub Actions workflows:
 | --- | --- | --- |
 | `quality` | Pull requests into `develop` / `main`, except drafts | Dependency audit, Pint, Larastan, lint, type check, build, Pest, E2E |
 | `mutation` | Pull requests into `main` | Mutation testing; skipped for docs-only and frontend-only changes |
-| `delivery` | Pushes to `develop` / `main` | Checks and deployment ([[Deployment and Operations|Deployment-and-Operations]]). It does not run in the template repository itself |
+| `delivery` | Pushes to `develop` / `main` | Checks and deployment ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)). It does not run in the template repository itself |
 | `security` | Daily and on pushes to `main` | Fixes vulnerable dependencies |
 
 - Checks do not run on draft pull requests. Open a draft early and mark it ready when it is; until then the commit hooks check locally.
