@@ -106,6 +106,8 @@ The skill updates:
 
 Doing this by hand is fine as long as you change the same files the same way.
 
+Delete `README.en.md` in the derived app; it is the template's English introduction.
+
 For a private app, delete `LICENSE` and `.github/SECURITY.md` and set `license` in `composer.json` to `proprietary`; those files describe only the published template ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)). Keep `THIRD_PARTY_NOTICES.md`.
 
 ### 2-3. Set up and commit
