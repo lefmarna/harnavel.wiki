@@ -123,3 +123,7 @@ Placeholder content shipped by the template (✓ marks items updated by `project
 | Glossary and App ADRs ✓ | `GLOSSARY.md`, `docs/adr/` |
 
 Whenever you add or modify behavior, write a failing test first ([[Testing and Quality|Testing-and-Quality]]).
+
+---
+
+← [[Development Environment|Development-Environment]] · [[Working with AI Agents|Working-with-AI-Agents]] →

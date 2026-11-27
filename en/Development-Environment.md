@@ -122,3 +122,7 @@ PHP checks execute inside the `app` container, so keep containers running when c
 
 - [docs/worktree-development.md](https://github.com/lefmarna/harnavel/blob/main/docs/worktree-development.md): worktree rules and caveats
 - [docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md): branching strategy and CI
+
+---
+
+← [[Getting Started|Getting-Started]] · [[Features and Customization|Features-and-Customization]] →

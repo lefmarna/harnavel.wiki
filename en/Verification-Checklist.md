@@ -249,7 +249,7 @@ if [ -z "$asset" ]; then
 else
   echo "asset: $asset"
   for i in 1 2; do
-    printf '--- #%d ---\n' "$i"
+    printf -- '--- #%d ---\n' "$i"
     curl -sS -o /dev/null -D - "${auth[@]}" "https://$HOST$asset" \
       | grep -iE '^(HTTP/|(cf-cache-status|cache-control|age|set-cookie):)'
   done
@@ -329,3 +329,7 @@ Settings that neither commands nor `delivery` verify automatically. Review after
 | Each Zero Trust application | 401 Response for Service Auth policies and Managed OAuth Off |
 | XServer 「サーバーキャッシュ設定」, 「Xアクセラレータ」, 「ブラウザキャッシュ設定」 | All OFF |
 | XServer 「SSL設定」 | ON for the domain and subdomain |
+
+---
+
+← [[Deployment and Operations|Deployment-and-Operations]] · [[Syncing with the Template|Syncing-with-the-Template]] →

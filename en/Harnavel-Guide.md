@@ -11,17 +11,10 @@ This guide explains Harnavel's design philosophy and overall architecture, how t
 Harnavel is not a scaffold you copy once and forget. It brings development ergonomics, quality gates, production operations, and AI-agent workflows together as a reusable foundation.
 
 - **Isolated worktrees and a unified local toolchain**: Docker and `mise` standardize the local runtime and command interface, while Orca (or `git worktree`) gives each task its own containers, databases, and port block. Multiple tasks and AI agents can run in parallel without interfering, and every derived app shares the same daily workflow.
-- **A harness for AI agents (Harness Engineering)**: `AGENTS.md`, skills, Template ADRs, the Laravel Boost MCP server, and an end-of-turn verification hook are built into the repository. Design decisions and quality bars live as structured context so agents work under consistent discipline without repeated prompting.
+- **A harness for AI agents (Harness Engineering)**: `AGENTS.md`, skills, Template ADRs, the Laravel Boost MCP server, and an end-of-turn verification hook are built into the repository. Design decisions and quality bars live as structured context so agents such as Claude Code, Codex, and Antigravity work under consistent discipline without repeated prompting.
 - **Tests as the specification and layered quality checks**: Behavior changes start with failing tests, architecture tests enforce layer boundaries and shared-hosting constraints, mutation testing checks whether tests truly detect broken logic, and static analysis, linting, formatting, commit hooks, and CI work together to protect maintainability.
 - **Practical production operations on Cloudflare + XServer**: A shared-hosting design requiring no long-running processes or SSR sits behind Cloudflare (Free / Zero Trust Free) for CDN caching, WAF, DDoS protection, and Access. Origin protection and user authentication stay separate, and GitHub Actions validates Cloudflare settings before deploying. (XServer hosting and domain fees are separate.)
 - **Continuous two-way template evolution**: Clear ownership boundaries between shared and app-owned files let derived apps pull template improvements and feed generic improvements back into the template.
-
-## Who it is for
-
-- You want to run Laravel apps on **XServer shared hosting** **behind Cloudflare (Free / Zero Trust Free)**, with no long-running processes or SSR.
-- You want **AI agents** (Claude Code, Codex, Antigravity) working in parallel, one isolated worktree per task.
-- You want **tests as the specification**, including architecture tests and mutation testing, from day one.
-- You want to accumulate shared infrastructure and harness improvements across multiple apps.
 
 ## When it is not a fit
 
@@ -63,3 +56,7 @@ If you are new to Harnavel, read the pages in order to move smoothly from local 
 - **[`docs/`](https://github.com/lefmarna/harnavel/tree/main/docs) and [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md)** are the canonical English references recording design rationale (Template ADRs) and operational facts; AI agents read them too, and derived apps inherit them.
 
 The guide links to those documents instead of repeating detailed trade-offs. It follows the `main` branch; where the two disagree, the repository's code and docs are canonical.
+
+---
+
+[[Getting Started|Getting-Started]] →

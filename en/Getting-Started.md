@@ -123,3 +123,7 @@ The pre-commit hook runs PHP static analysis inside the `app` container, so keep
 
 - Customize and develop locally → [[Development Environment|Development-Environment]], [[Features and Customization|Features-and-Customization]]
 - Prepare Develop / Production and run the first push and deployment → [[Cloudflare Setup|Cloudflare-Setup]], then [[Deployment and Operations|Deployment-and-Operations]]
+
+---
+
+← [[Harnavel Guide|Harnavel-Guide]] · [[Development Environment|Development-Environment]] →

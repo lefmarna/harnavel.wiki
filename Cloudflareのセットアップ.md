@@ -427,13 +427,13 @@ dig +dnssec example.com @1.1.1.1 | grep -E 'flags:'
 
 期待する結果: DS レコードが Cloudflare 表示値と一致し、`flags:` に `ad` が含まれます。
 
-## 次にやること
-
-XServer の初回準備・GitHub Secrets 登録・初回 push とデプロイへ進みます → [[デプロイと運用]]
-
 ## 公式ドキュメント
 
 - XServer: [無料独自SSL設定](https://www.xserver.ne.jp/manual/man_server_ssl.php)、[ドメイン設定](https://www.xserver.ne.jp/manual/man_domain_setting.php)、[サブドメイン設定](https://www.xserver.ne.jp/manual/man_domain_subdomain_setting.php)、[サーバーキャッシュ設定](https://www.xserver.ne.jp/manual/man_server_cache.php)、[Xアクセラレータ](https://www.xserver.ne.jp/manual/man_server_xaccelerator.php)、[ブラウザキャッシュ設定](https://www.xserver.ne.jp/manual/man_server_expires.php)、[DKIM設定](https://www.xserver.ne.jp/manual/man_mail_dkim.php)、[DMARC設定](https://www.xserver.ne.jp/manual/man_mail_dmarc.php)、[SPF設定](https://www.xserver.ne.jp/manual/man_mail_spf.php)、[WAF設定](https://www.xserver.ne.jp/manual/man_server_waf.php)
 - Cloudflare: [アカウントの作成](https://developers.cloudflare.com/fundamentals/account/create-account/)、[2 要素認証](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/)、[メンバーとロール](https://developers.cloudflare.com/fundamentals/manage-members/roles/)、[ドメインの追加](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/)、[Proxy status](https://developers.cloudflare.com/dns/proxy-status/)、[DNSSEC](https://developers.cloudflare.com/dns/dnssec/)、[Universal SSL の対象](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)、[暗号化モード](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/)、[Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)、[Request Header Transform Rules](https://developers.cloudflare.com/rules/transform/request-header-modification/)、[Managed Transforms](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/)、[Pseudo IPv4](https://developers.cloudflare.com/network/pseudo-ipv4/)、[Zero Trust の開始](https://developers.cloudflare.com/cloudflare-one/setup/)、[Cloudflare を Identity Provider にする](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/cloudflare/)、[Self-hosted application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)、[アプリケーションのパス](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/)、[Access のポリシー](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/)、[Service Token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)、[Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)、[セッションと 401 の設定](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)、[WAF の開始](https://developers.cloudflare.com/waf/get-started/)、[Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/)、[既定のキャッシュ動作](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/)、[Browser Cache TTL](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/)
 - Let's Encrypt: [Challenge Types](https://letsencrypt.org/docs/challenge-types/)
 - GitHub: [Managing environments for deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+---
+
+← [[テストと品質チェック]] · [[デプロイと運用]] →

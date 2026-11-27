@@ -309,7 +309,7 @@ Use the same closure-and-redeploy procedure if `.htaccess` is corrupted.
 ### Making a pre-launch Production public
 
 1. Remove `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` from GitHub's `Production` environment.
-2. In Zero Trust, delete Production's Access applications (`my-app-production`, `my-app-production-acme-challenge`), policies, and Service Token (`my-app-production-delivery`). Keep the origin-protection Transform Rule.
+2. In Zero Trust, delete Production's Access applications (`my-app-production`, `my-app-production-acme-challenge`), Production-only policies (`my-app-production-allow`, `my-app-production-delivery`), and Service Token (`my-app-production-delivery`). Keep the shared `acme-challenge-bypass` policy used by Develop and the origin-protection Transform Rule.
 3. Run `delivery` via **Actions > delivery > Run workflow** on `main` to verify public operation and anonymous `/up`.
 4. Complete the Production checks in the [[Verification Checklist|Verification-Checklist]].
 
@@ -322,3 +322,7 @@ Run the relevant [[Verification Checklist|Verification-Checklist]] items. After 
 - **Renovate**: Opens scheduled update PRs and auto-merges passing minor/patch updates (major updates await approval on the Dependency Dashboard).
 - **`security` workflow**: Daily fixes resolvable lockfile advisories on `main` and `develop` and tracks manual cases in one issue per branch. Protected branches merge via `security-fix/<branch>` PRs ([docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md)).
 - **PHP and Composer upgrades**: Keep the Docker image, XServer PHP/Composer PHAR, and workflow definitions aligned. Pull the template upgrade via [[Syncing with the Template|Syncing-with-the-Template]] and install the new Composer PHAR on XServer before deploying.
+
+---
+
+← [[Cloudflare Setup|Cloudflare-Setup]] · [[Verification Checklist|Verification-Checklist]] →

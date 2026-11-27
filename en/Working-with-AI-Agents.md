@@ -34,7 +34,7 @@ When an agent attempts to finish a turn, `scripts/hooks/stop-verify.mjs` runs au
 
 ### Skills
 
-Skills are structured task procedures kept in sync across `.claude/skills/` and `.agents/skills/`.
+Skills are structured task procedures. Shared template procedures live in `.agents/skills/` and are referenced by thin Claude Code wrappers under `.claude/skills/` so instructions stay consistent across agents (generated skills such as Laravel Boost's are installed in each agent's directory).
 
 **Template operations (invoked explicitly when requested)**
 
@@ -85,3 +85,7 @@ See [docs/generated/specs.md](https://github.com/lefmarna/harnavel/blob/main/doc
 | `docs/adr/template/` | Template design decisions (TADR) | Template (read-only in derived apps) |
 | `docs/adr/NNNN-*.md` | App design decisions (ADR) | App |
 | `docs/generated/` | Generated guidance (Laravel Boost, etc.) | Generated (do not hand-edit) |
+
+---
+
+← [[Features and Customization|Features-and-Customization]] · [[Testing and Quality|Testing-and-Quality]] →

@@ -260,3 +260,7 @@ XServer does not guarantee auto-renewal behind Cloudflare's proxy; resolve or re
 
 - Ask an agent to run `runtime-investigate` against a deployed environment.
 - Report suspected template bugs via an [issue](https://github.com/lefmarna/harnavel/issues). Report security vulnerabilities privately through "Report a vulnerability" on the repository's Security tab.
+
+---
+
+← [[Syncing with the Template|Syncing-with-the-Template]] · [[Harnavel Guide|Harnavel-Guide]]

@@ -91,3 +91,7 @@ Playwright starts Vite and its dedicated E2E server (web port + 5) automatically
 - **Optional CircleCI offload**: Pull request E2E and mutation testing can be offloaded to CircleCI ([docs/circleci.md](https://github.com/lefmarna/harnavel/blob/main/docs/circleci.md)).
 
 See [docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md) for the complete branching and CI design.
+
+---
+
+← [[Working with AI Agents|Working-with-AI-Agents]] · [[Cloudflare Setup|Cloudflare-Setup]] →

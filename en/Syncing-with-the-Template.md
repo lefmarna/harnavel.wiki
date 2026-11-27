@@ -66,3 +66,7 @@ When a derived app develops a reusable improvement, promote it into the template
 ## Laravel and toolchain upgrades
 
 Major framework and runtime upgrades (Laravel, PHP, Node, pnpm) happen in the template via `update-laravel-packages`, and derived apps pull them through `merge-template`. Routine updates and vulnerability fixes in derived apps are handled automatically by Renovate and the `security` workflow ([[Deployment and Operations|Deployment-and-Operations]]).
+
+---
+
+← [[Verification Checklist|Verification-Checklist]] · [[Troubleshooting]] →
