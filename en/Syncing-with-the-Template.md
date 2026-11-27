@@ -35,6 +35,13 @@ The skill takes care of these in particular:
 
 Keep a template merge separate from routine dependency updates and unrelated fixes, so a regression stays attributable.
 
+### When Cloudflare or delivery settings change
+
+When a merge touches `delivery.yml`, `.htaccess`, `.htaccess.develop`, `public/.htaccess`, or `public/index.php`, the skill reports these checks as remaining work. Delivery does not check the ACME path or alternate hosts such as `www`, so a person does.
+
+1. **Before deploying** (environments with Access): on every host the Transform Rules cover, anonymous requests for `/`, `/up`, and a static file redirect to Access's sign-in, and Zero Trust's only exception is the `/.well-known/acme-challenge/*` Bypass ([[Verification Checklist|Verification-Checklist]] 2-1 and 2-9).
+2. **After deploying** (every environment host): an unauthenticated `http://` request for a probe file placed under `/.well-known/acme-challenge/` returns the expected body (section 3 of the same page), and alternate hosts such as `www` redirect to the canonical URL (1-7).
+
 ## Sending improvements back
 
 When a derived app produces an improvement every app could use, move it into the template.

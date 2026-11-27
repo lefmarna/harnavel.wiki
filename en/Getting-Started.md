@@ -125,4 +125,4 @@ The commit hook analyzes PHP inside the running `app` container, so keep the con
 
 - Replace pages, copy, and the logo with your own → [[Features and Customization|Features-and-Customization]]
 - Develop in one worktree per task → [[Development Environment|Development-Environment]]
-- Prepare for production → [[Deployment and Operations|Deployment-and-Operations]]
+- Prepare for production → [[Cloudflare Setup|Cloudflare-Setup]], then [[Deployment and Operations|Deployment-and-Operations]]

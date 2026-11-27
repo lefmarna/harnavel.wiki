@@ -2,13 +2,13 @@
 
 Harnavel is an application template for Laravel 13 + Inertia React. You start your own app (a **derived app**) with authentication, settings pages, quality checks, a deployment workflow, and AI-agent configuration already in place.
 
-This guide helps a first-time user see what Harnavel offers, run it locally, create a derived app, and take it to production.
+This guide helps a first-time user see what Harnavel offers, run it locally, create a derived app, take it to production on Cloudflare + XServer, and operate it.
 
-> The application's UI copy, code comments, and the repository README are written in Japanese, and the deployment target is [XServer](https://www.xserver.ne.jp/), a Japanese shared-hosting service. The in-repository docs and ADRs are in English.
+> The application's UI copy, code comments, and the repository README are written in Japanese, and the deployment target is [XServer](https://www.xserver.ne.jp/), a Japanese shared-hosting service, behind Cloudflare. The in-repository docs and ADRs are in English.
 
 ## Who it is for
 
-- You deploy Laravel apps to **XServer shared hosting**, with no long-running processes and no SSR.
+- You deploy Laravel apps to **XServer shared hosting** **behind Cloudflare (Free / Zero Trust Free)**, with no long-running processes and no SSR.
 - You want **AI agents** (Claude Code, Codex, Antigravity) to work in parallel, one worktree per task.
 - You want **tests as the specification**, including mutation testing, from day one.
 
@@ -24,11 +24,11 @@ This guide helps a first-time user see what Harnavel offers, run it locally, cre
 | --- | --- |
 | Authentication | Registration, sign-in, password reset, email verification, passkeys, Google sign-in |
 | Settings pages | Profile and email change, password, passkey management, signing out other devices, appearance (light / dark) |
-| Security | Security headers including CSP, rate limits, session revocation against account takeover |
+| Security | Security headers including CSP, rate limits, session revocation against account takeover, origin protection that accepts only traffic through Cloudflare |
 | Public-site basics | SEO meta, Open Graph, structured data, hooks for Google Analytics / AdSense, error pages |
 | Development environment | Docker (Nginx / PHP / MariaDB / Mailpit) with a database and ports isolated per worktree |
 | Quality checks | Pest, Playwright, mutation testing, Larastan, Pint, Oxlint / Oxfmt, commit hooks |
-| CI / delivery | GitHub Actions checks and deployment to XServer, automated dependency and vulnerability updates |
+| CI / delivery | GitHub Actions checks and deployment to XServer after verifying the Cloudflare setup, automated dependency and vulnerability updates |
 | AI agents | `AGENTS.md`, skills, the Laravel Boost MCP server, an end-of-turn verification hook, ADRs |
 
 ## How to read this guide
@@ -40,9 +40,11 @@ If you are new, read in order.
 3. [[Features and Customization|Features-and-Customization]] — what ships, and what a derived app replaces
 4. [[Working with AI Agents|Working-with-AI-Agents]] — skills, MCP, hooks, spec-driven work
 5. [[Testing and Quality|Testing-and-Quality]] — kinds of tests, how to run them, CI
-6. [[Deployment and Operations|Deployment-and-Operations]] — first deployment to XServer and day-to-day operation
-7. [[Syncing with the Template|Syncing-with-the-Template]] — pulling template improvements into a derived app
-8. [[Troubleshooting]] — common errors and fixes
+6. [[Cloudflare Setup|Cloudflare-Setup]] — configuring Cloudflare and XServer, starting from account creation
+7. [[Deployment and Operations|Deployment-and-Operations]] — first deployment and day-to-day operation, including SSL monitoring and secret handling
+8. [[Verification Checklist|Verification-Checklist]] — what to check after a deployment or a settings change
+9. [[Syncing with the Template|Syncing-with-the-Template]] — pulling template improvements into a derived app
+10. [[Troubleshooting]] — common errors and fixes
 
 ## How this guide relates to the in-repository docs
 

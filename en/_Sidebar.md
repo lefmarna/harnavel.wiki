@@ -5,7 +5,9 @@
 - [[Features and Customization|Features-and-Customization]]
 - [[Working with AI Agents|Working-with-AI-Agents]]
 - [[Testing and Quality|Testing-and-Quality]]
+- [[Cloudflare Setup|Cloudflare-Setup]]
 - [[Deployment and Operations|Deployment-and-Operations]]
+- [[Verification Checklist|Verification-Checklist]]
 - [[Syncing with the Template|Syncing-with-the-Template]]
 - [[Troubleshooting]]
 
