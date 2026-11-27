@@ -117,12 +117,7 @@ git add -A && git commit -m "Initialize the app"
 The pre-commit hook runs PHP static analysis inside the `app` container, so keep containers running when committing.
 
 > **Do not run `git push` yet.**
-> In a derived app, pushing to `main` or `develop` automatically triggers `.github/workflows/delivery.yml`. Pushing before Cloudflare, XServer, GitHub Secrets, domain replacement, and `public/opengraph-image.jpg` are ready causes the first deployment to fail.
-
-## Next steps
-
-- Customize and develop locally → [[Development Environment|Development-Environment]], [[Features and Customization|Features-and-Customization]]
-- Prepare Develop / Production and run the first push and deployment → [[Cloudflare Setup|Cloudflare-Setup]], then [[Deployment and Operations|Deployment-and-Operations]]
+> In a derived app, pushing to `main` or `develop` automatically triggers `.github/workflows/delivery.yml`. Pushing before Cloudflare, XServer, GitHub Secrets, domain replacement, and `public/opengraph-image.jpg` are ready causes the first deployment to fail. Perform the first push only after completing [[Cloudflare Setup|Cloudflare-Setup]] and the preparation steps in [[Deployment and Operations|Deployment-and-Operations]].
 
 ---
 

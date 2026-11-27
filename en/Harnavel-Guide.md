@@ -20,7 +20,6 @@ Harnavel is not a scaffold you copy once and forget. It brings development ergon
 
 - Your app needs **long-running processes**: queue workers, SSR, or WebSockets.
 - You need **compatibility or stability guarantees** (Harnavel is the author's personal foundation and evolves as needed).
-- You need a multilingual UI out of the box (UI copy is Japanese; localization belongs to the derived app).
 
 ## What is included
 

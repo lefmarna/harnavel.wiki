@@ -5,7 +5,7 @@ This page summarizes what Harnavel ships out of the box, its shared-hosting desi
 ## What ships vs. what your app owns
 
 - **Ready to use out of the box**: Authentication flows (including email verification, passkeys, and Google sign-in), account settings pages, session revocation against account takeover, CSP and baseline security headers, server-side SEO metadata, error pages, daily request-correlated logs, Discord error alerts, and daily cleanup.
-- **Replaced or implemented by the derived app**: Domain models, screens, and copy; branding assets (logo, icons, Open Graph image); domain configuration; and app-specific extensions such as custom scheduled jobs, relaxed CSP rules (for external forms or iframes), or API token revocation if you issue API tokens.
+- **Replaced or implemented by the derived app**: Domain models, screens, and copy; branding assets (logo, icons, Open Graph image); domain configuration; localization if needed (bundled UI copy is Japanese; [TADR-0011](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0011-copy-management-without-internationalization.md)); and app-specific extensions such as custom scheduled jobs, relaxed CSP rules (for external forms or iframes), or API token revocation if you issue API tokens.
 
 ## Authentication and account settings
 
