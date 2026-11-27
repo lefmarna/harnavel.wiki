@@ -1,103 +1,110 @@
 [[日本語|同梱機能とカスタマイズ]] | **English**
 
-What the template ships, and what a derived app replaces.
+This page summarizes what Harnavel ships out of the box, its shared-hosting design constraints, and what a derived app replaces or implements itself. Because authentication, security headers, SEO, and error reporting already work, you can focus on domain features and UI specific to your app.
 
-## Authentication
+## What ships vs. what your app owns
 
-Built on Laravel Fortify.
+- **Ready to use out of the box**: Authentication flows (including email verification, passkeys, and Google sign-in), account settings pages, session revocation against account takeover, CSP and baseline security headers, server-side SEO metadata, error pages, daily request-correlated logs, Discord error alerts, and daily cleanup.
+- **Replaced or implemented by the derived app**: Domain models, screens, and copy; branding assets (logo, icons, Open Graph image); domain configuration; and app-specific extensions such as custom scheduled jobs, relaxed CSP rules (for external forms or iframes), or API token revocation if you issue API tokens.
 
-| Feature | Notes |
+## Authentication and account settings
+
+Built on Laravel Fortify with common modern sign-in methods and account management flows.
+
+| Feature | Details |
 | --- | --- |
 | Registration, sign-in, sign-out | Every sign-in is remembered |
-| Password reset | Through a mailed link |
+| Password reset | Via a signed email link |
 | Email verification | Only verified accounts can open the dashboard |
-| Passkeys (WebAuthn) | A credential beside passwords and Google, for registration and sign-in. Adding one needs a verified email |
+| Passkeys (WebAuthn) | Supported alongside passwords and Google for registration and sign-in; adding one requires a verified email ([TADR-0013](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0013-passkey-credentials.md)) |
 | Google sign-in and linking | The button appears only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set |
 
 - TOTP two-factor authentication is not enabled.
-- Passwords are 8–64 printable ASCII characters without spaces, and breached passwords are refused ([TADR-0002](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0002-password-validation.md)).
-- Sign-in, registration, reset mail, and similar endpoints are rate limited (`app/Providers/FortifyServiceProvider.php`).
+- Passwords require 8–64 printable ASCII characters without spaces and reject compromised passwords ([TADR-0002](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0002-password-validation.md)).
+- Sign-in, registration, password-reset mail, and email changes are rate-limited (`app/Providers/FortifyServiceProvider.php`, `routes/settings.php`).
 
 ### Enabling Google sign-in
 
-Create an OAuth client in Google Cloud, register `<APP_URL>/auth/google/callback` as a redirect URI, and set the keys in `.env`.
+Create an OAuth client in Google Cloud, register `<APP_URL>/auth/google/callback` as an authorized redirect URI, and add the keys to `.env`:
 
 ```dotenv
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 ```
 
-`GOOGLE_REDIRECT_URI` works with its `.env.example` default (`${APP_URL}/auth/google/callback`). Locally, each worktree has a different port in `APP_URL`, so register the URI of the worktree you use.
+`GOOGLE_REDIRECT_URI` works with its `.env.example` default (`${APP_URL}/auth/google/callback`). Locally, each worktree has a distinct port in `APP_URL`, so register the URI for each worktree you test with.
 
-## Settings pages
+### Settings pages
 
-| Page | What users can do |
+| Page | Capabilities |
 | --- | --- |
-| Profile (`/settings/profile`) | Change name and email address, delete the account |
-| Security (`/settings/security`) | Change password, add and remove passkeys, unlink Google, sign out other devices |
+| Profile (`/settings/profile`) | Change name and email address, delete account |
+| Security (`/settings/security`) | Change password, add/remove passkeys, unlink Google, sign out other devices |
 | Appearance (`/settings/appearance`) | Light / dark / system |
 
-- Opening Profile or Security asks the user to confirm their identity, for example by re-entering the password.
-- A new email address takes effect only after the link mailed to it is opened. The previous address is notified.
-- Changing the password, adding a passkey, and linking Google each mail a notice to the account's address.
+- Opening Profile or Security requires identity confirmation (password re-entry, or Google re-authentication for passwordless accounts).
+- A new email address takes effect only after opening the signed link mailed to it; the previous address receives a notice.
+- Changing the password, adding a passkey, and linking Google each send a security notice email.
 
-## Account takeover defenses
+## Security baseline
 
-Resetting or changing the password, deleting a passkey, unlinking Google, and signing out other devices invalidate earlier sessions and remember cookies, so a stolen session does not outlive the owner's response. [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md) records the design and the risks it accepts.
+### Account takeover defenses
 
-The template revokes sessions only. An app that issues API tokens must revoke them on the same events.
+Resetting or changing the password, deleting a passkey, unlinking Google, or signing out other devices revokes all prior sessions and remember cookies so stolen sessions cannot outlive remediation (see [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md) for accepted risks).
 
-## Security headers
+The template revokes web sessions only. If a derived app issues API tokens, revoke them on the same events.
 
-Every response carries a baseline that includes a CSP with a per-request nonce and `'strict-dynamic'`. Maintenance pages and errors raised before the app boots carry it too.
+### Security headers
 
-- **Every `<script>` tag you add needs the nonce** (`nonce="{{ Vite::cspNonce() }}"` in Blade).
-- Form posts to other sites, intentional framing, `<object>` / `<embed>`, and `<base>` need the app to replace the policy.
-- Details: [TADR-0012](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0012-security-header-baseline.md).
+Every response carries baseline headers including a CSP with a per-request nonce and `'strict-dynamic'`, plus `X-Frame-Options`. Combining middleware, PHP's `header_register_callback`, and `public/.htaccess` ensures maintenance pages, pre-boot errors, and static files are covered too ([TADR-0012](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0012-security-header-baseline.md)).
+
+- **Every custom `<script>` tag must include the nonce** (`nonce="{{ Vite::cspNonce() }}"` in Blade).
+- External form posts, intentional iframe embedding, `<object>` / `<embed>`, or `<base>` require replacing the CSP policy in the derived app.
 
 ## SEO, Open Graph, and analytics
 
-- Each page's `<title>` and description come from the server (`*PageViewModel` classes in `app/ViewModels` and `lang/ja/pages.php`), because there is no SSR to put them in the initial HTML.
-- The app emits canonical, Open Graph, Twitter card, and JSON-LD structured data.
-- Any `APP_ENV` other than `production` sends `noindex, nofollow`. Deploying Develop also replaces `robots.txt` with a full disallow.
-- Setting `GA_TRACKING_ID` (Google Analytics) or `ADSENSE_PUBLISHER_ID` (AdSense) loads the scripts in the `production` and `develop` environments only, and never on pages whose URL carries a secret such as a reset token. In GA4, turn off the enhanced-measurement option "Page changes based on browser history events"; it would count page views twice.
+Because there is no SSR, metadata is rendered on the server into the initial HTML so search engines and social crawlers read it reliably.
+
+- Per-page `<title>` and description live in `*PageViewModel` classes (`app/ViewModels`) and `lang/ja/pages.php`.
+- Canonical links, Open Graph tags, Twitter cards, and JSON-LD structured data are emitted automatically.
+- Any `APP_ENV` other than `production` outputs `noindex, nofollow`; deploying Develop also replaces `robots.txt` with a full disallow.
+- Setting `GA_TRACKING_ID` (Google Analytics) or `ADSENSE_PUBLISHER_ID` (AdSense) loads the scripts only in `production` and `develop`, never on URLs carrying secrets such as reset tokens. In GA4, disable the enhanced-measurement option "Page changes based on browser history events" to avoid double counting.
 
 ## Error pages, logs, and notifications
 
-- 403, 404, and 429 render inside the app layout. 500 and 503 (maintenance) render as Blade views that do not depend on the frontend.
-- Logs are plain-text daily files in `storage/logs`. Web entries share a `request_id`, which also appears in the `X-Request-Id` response header and on the 500 page.
-- Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` reports 500 errors and rate-limit rejections to Discord in the `production` and `develop` environments, deduplicated per route.
-- What to log and what never to log: [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md).
+- 403, 404, and 429 render inside the Inertia app layout; full-page 500 and 503 (maintenance) render as standalone Blade views with no frontend dependency.
+- Logs are plain-text daily files (`storage/logs/laravel-<date>.log`). Web requests carry a `request_id` exposed in the `X-Request-Id` response header and on the 500 page for fast `grep` correlation.
+- Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` sends 500 errors and rate-limit bursts to Discord in `production` and `develop` (deduplicated per route, omitting exception messages).
+- See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md) for what to log and what never to log.
 
-## Scheduled tasks
+## Shared-hosting design constraints
 
-`routes/console.php` defines daily cleanup at 04:00 (prunable models, reset tokens, expired cache). XServer's cron calls `schedule:run` once an hour, so **tasks can only be scheduled at minute zero** ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
+To run reliably on XServer without resident processes:
 
-## Shared-hosting constraints
-
-- The queue is `sync` and sessions and cache live in the database. Do not add code that needs a queue worker.
-- There is no SSR.
-- Slow work must finish quickly inside the request or move to a scheduled task.
+- The queue driver is `sync`, and sessions and cache use MariaDB. Async queued jobs (`ShouldQueue`) are not used and are blocked by an architecture test.
+- SSR is not used.
+- Slow work must either stay brief within the request or run as a scheduled task.
+- `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero** ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
 
 ## Code layout
+
+Layer responsibilities and dependency rules are documented in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md) and enforced by architecture tests.
 
 | Location | Role |
 | --- | --- |
 | `app/Actions` | Fortify and passkey flows |
-| `app/Services` | Work spanning several models or external services |
-| `app/Repositories/<Model>` | Reads and writes of a model. A model that has a repository is accessed only through it |
-| `app/ViewModels` | Props and SEO data for Inertia pages |
-| `app/Params` | Input normalization independent of HTTP |
-| `resources/js/pages` | Inertia pages (React) |
+| `app/Services` | Logic spanning multiple models or external services |
+| `app/Repositories/<Model>` | Model persistence (models with a repository are accessed only via their Contract) |
+| `app/ViewModels` | Inertia page props and SEO metadata |
+| `app/Params` | HTTP-independent input normalization (`final readonly`) |
+| `resources/js/pages` | Inertia page components (React) |
 | `resources/js/components/ui` | UI components from shadcn/ui |
-| `resources/js/routes`, `actions` | Typed route helpers generated by Wayfinder; URLs are never hard-coded |
-| `lang/ja` | Server-side copy. Copy in `resources/js` is written inline in components |
-
-The layering rules are in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md).
+| `resources/js/routes`, `actions` | Typed Wayfinder route helpers (avoid hard-coded URLs) |
+| `lang/ja` | Server-side copy (frontend copy in `resources/js` stays inline in components) |
 
 ## What a derived app replaces
 
-These hold the template's placeholder content. ✓ marks what `project-docs-init` updates.
+Placeholder content shipped by the template (✓ marks items updated by `project-docs-init`):
 
 | Item | Location |
 | --- | --- |
@@ -105,14 +112,14 @@ These hold the template's placeholder content. ✓ marks what `project-docs-init
 | Site description and author | `description` and `author` in `config/app.php` |
 | Web app manifest ✓ | `public/manifest.webmanifest` |
 | Icons | `public/favicon*`, `apple-touch-icon.png`, `android-chrome-*.png` |
-| Open Graph image (**required to deploy**) | `public/opengraph-image.jpg` (1200×630 px recommended). It is not in the repository, and delivery stops without it |
+| Open Graph image (**required to deploy**) | `public/opengraph-image.jpg` (1200×630 px recommended; deployment stops without it) |
 | Welcome page and dashboard | `resources/js/pages/welcome.tsx`, `dashboard.tsx` |
 | Navigation and logo | `resources/js/navigation.ts`, `resources/js/components/app-logo*.tsx` |
 | Page titles and descriptions | `lang/ja/pages.php` |
-| X (Twitter) account and the structured-data feature list | `resources/views/app.blade.php`, `resources/views/partials/structured-data.blade.php` |
-| Where sign-in lands | `home` in `config/fortify.php` |
+| X (Twitter) handle and structured-data features | `resources/views/app.blade.php`, `resources/views/partials/structured-data.blade.php` |
+| Post-sign-in destination | `home` in `config/fortify.php` |
 | Mail sender | `MAIL_FROM_ADDRESS` in `.env` |
-| Domain | `.htaccess`, `.htaccess.develop`, `.github/workflows/delivery.yml` ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
-| Glossary and decisions ✓ | `GLOSSARY.md`, App ADRs in `docs/adr/` |
+| Domain configuration | `.htaccess`, `.htaccess.develop`, `.github/workflows/delivery.yml` ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
+| Glossary and App ADRs ✓ | `GLOSSARY.md`, `docs/adr/` |
 
-When you add or change behavior, the template's rule is to write a failing test first ([[Testing and Quality|Testing-and-Quality]]).
+Whenever you add or modify behavior, write a failing test first ([[Testing and Quality|Testing-and-Quality]]).

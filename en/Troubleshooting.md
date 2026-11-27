@@ -1,76 +1,78 @@
 [[日本語|トラブルシューティング]] | **English**
 
-The development scripts print their messages in Japanese. Each heading below quotes the message and gives its meaning.
+This page lists common errors and fixes across the local development environment, frontend, tests, deployments, Cloudflare / Access, and SSL.
+
+> Local development scripts emit messages in Japanese; each heading quotes the exact message with its English meaning.
 
 ## Setup and development environment
 
 ### 「ポート 20000 が使用中です。主 Worktree の DEV_PORT_BASE を変更してください。」 — port in use
 
-Another process uses a port in the application's range. Change `DEV_PORT_BASE` in the primary checkout's `.env.example` (and `.env`, if it exists) to a free block of 100 ports and rerun `mise run setup`. Give each derived app on the same machine its own block.
+Another process occupies part of the app's port block. Change `DEV_PORT_BASE` in the primary checkout's `.env.example` (and `.env`, if present) to an unused 100-port block and rerun `mise run setup`. Give each app on the same machine its own block.
 
 ### 「登録済み環境の DEV_PORT_BASE・パスは変更できません。」 — registered environment cannot change
 
-A set-up environment records its port block and the primary checkout's path. To change them, remove every extra worktree with `mise run worktree:remove`, stop the primary checkout with `mise run down` and `mise run infra:stop`, delete `.git/dev-worktrees.json` in the primary checkout, then set up again. Database data (`storage/mariadb` in the primary checkout) stays.
+An initialized environment records its port block and primary checkout path. To change them, remove every extra worktree with `mise run worktree:remove`, run `mise run down` and `mise run infra:stop` in the primary checkout, delete `.git/dev-worktrees.json`, and rerun `mise run setup` (database data in `storage/mariadb` stays intact).
 
 ### 「追加 Worktree のポート枠が9個すべて使用中です。」 — all nine slots taken
 
-Run `mise run worktree:remove` in a worktree you no longer use.
+Run `mise run worktree:remove` in an unused worktree to free a slot.
 
 ### 「○○ は Worktree 固有の実ファイル・ディレクトリにしてください。」 — path must not be shared
 
-One of `.env`, `node_modules`, `vendor`, `storage`, `bootstrap/cache`, or `public/build` is a symlink. Remove it from sharing settings such as Orca's Shared Paths and keep a real file or directory.
+One of `.env`, `node_modules`, `vendor`, `storage`, `bootstrap/cache`, or `public/build` is a symlink. Remove it from sharing settings such as Orca's Shared Paths and keep real per-worktree files.
 
 ### 「.env の DB_URL を空にしてください。」 — empty `DB_URL`
 
-`DB_URL` would override the worktree's database settings, so setup stops. Remove its value.
+`DB_URL` overrides per-worktree database configuration, so setup stops. Clear its value.
 
 ### 「この Worktree の開発環境設定が未作成、または別の Worktree の設定です。」 — not configured for this worktree
 
-`.env` was not created for this worktree, for example because it was copied from another one. Run `mise run setup`.
+`.env` was not initialized for this worktree (for example copied from another worktree). Run `mise run setup`.
 
 ### `docker compose` stops with 「mise run setup を実行してください」
 
-`.env` has no Compose values yet. Run `mise run setup`.
+Compose variables have not been written to `.env` yet. Run `mise run setup`.
 
-### Sign-in state goes wrong in another worktree
+### Sign-in state mixes across worktrees
 
-Ports do not isolate cookies. Use a separate browser profile per worktree.
+Browsers do not isolate cookies by port. Use a separate browser profile per worktree.
 
 ## Frontend
 
 ### Blank page or missing styles
 
-A stopped Vite left `public/hot` behind, or there is no build. Run `mise run assets`, or start `pnpm dev`.
+A stopped Vite server left `public/hot` behind, or no build exists. Run `mise run assets`, or start `pnpm dev`.
 
-### Vite does not start (port in use)
+### Vite fails to start (port in use)
 
-Vite is already running in this worktree; an E2E run starts it too. Never start it twice.
+Vite is already running in this worktree (E2E tests also start it). Never run two instances concurrently.
 
-### Route changes do not reach the TypeScript types
+### Route changes do not appear in TypeScript types
 
-Regenerate with `mise run wayfinder`. `pnpm dev` regenerates automatically while it runs.
+Regenerate with `mise run wayfinder` (`pnpm dev` regenerates automatically while running).
 
-### An added `<script>` does not run
+### An added `<script>` does not execute
 
-The CSP blocks scripts without the nonce. Add `nonce="{{ Vite::cspNonce() }}"` ([[Features and Customization|Features-and-Customization]]).
+The CSP blocks scripts without a nonce. Add `nonce="{{ Vite::cspNonce() }}"` ([[Features and Customization|Features-and-Customization]]).
 
 ## Tests and commits
 
-### A commit fails on the PHP check
+### Commit fails on PHP checks
 
-The hook uses the running `app` container. Start it with `mise run up`, then commit.
+Pre-commit hooks run inside the `app` container. Start containers with `mise run up` before committing.
 
-### A commit runs no hooks
+### Commit runs no hooks
 
 Hooks are not configured in this checkout. Run `mise run setup` (or `pnpm install`).
 
 ### E2E fails intermittently
 
-Make sure only one Playwright run is active in the worktree; runs share the E2E database. Install browsers once with `pnpm playwright:install`.
+Check that no two Playwright runs overlap inside the same worktree (they share the E2E database). Install browsers once via `pnpm playwright:install`.
 
 ### Mutation testing passes with zero mutants
 
-The tests in the file declaring `mutates()` never reach the class. Recheck the mutant count after replacing a page or flow a declaration depends on.
+Tests in the file declaring `mutates()` never execute the target class. Recheck mutant counts after replacing a page or flow a declaration relied on.
 
 ## Deployment
 
@@ -80,188 +82,181 @@ The tests in the file declaring `mutates()` never reach the class. Recheck the m
 
 ### Failure at "Validate deployment configuration"
 
-This step checks the shape of the GitHub environment secrets.
+Validates GitHub Environment secrets format:
 
 | Message | Fix |
 | --- | --- |
-| `HEALTHCHECK_URL must be exactly https://<host>/up, with the host in canonical form.` | Use the form `https://<host>/up`, with a lowercase host and no trailing slash, port, query, or credentials |
-| `CLOUDFLARE_PROXY_SECRET must be at least 32 letters, digits, '-' or '_'.` | Store a value generated with `openssl rand -hex 32`, with no surrounding spaces or newlines. Use the same value in the Transform Rule |
-| `CLOUDFLARE_ACCESS_CLIENT_ID and CLOUDFLARE_ACCESS_CLIENT_SECRET must both be set.` | Develop requires both. Production needs both while it uses Access, and neither once it does not |
+| `HEALTHCHECK_URL must be exactly https://<host>/up, with the host in canonical form.` | Use lowercase `https://<host>/up` with no trailing slash, port, query, or credentials |
+| `CLOUDFLARE_PROXY_SECRET must be at least 32 letters, digits, '-' or '_'.` | Store an `openssl rand -hex 32` value without surrounding whitespace/newlines and match the Transform Rule |
+| `CLOUDFLARE_ACCESS_CLIENT_ID and CLOUDFLARE_ACCESS_CLIENT_SECRET must both be set.` | Develop requires both; Production requires both while Access is active and neither when public |
 
 ### "Create deployment package" reports `… is missing {CLOUDFLARE_PROXY_SECRET_SHA1}.`
 
-The string that receives the secret's hash is gone from `.htaccess`, `.htaccess.develop`, or `public/index.php`. If an app change or a template merge removed it, restore that part from the template ([[Syncing with the Template|Syncing-with-the-Template]]).
+The hash placeholder was removed from `.htaccess`, `.htaccess.develop`, or `public/index.php`. Restore it from the template ([[Syncing with the Template|Syncing-with-the-Template]]).
 
 ### Failure at "Verify XServer toolchain"
 
-The server lacks `/usr/bin/php8.5` or the Composer PHAR of the version `delivery.yml` names (`~/opt/bin/composer-<version>`).
+The server lacks `/usr/bin/php8.5` or the Composer PHAR version specified in `delivery.yml` (`~/opt/bin/composer-<version>`). Verify placement and version via "Prepare XServer" in [[Deployment and Operations|Deployment-and-Operations]].
 
 ### The Cloudflare pre-check in GitHub Actions fails
 
-"Verify Cloudflare before the release" stops before replacing the release, so the site is unchanged. Fix what the message points to and deploy again. The [[Verification Checklist|Verification-Checklist]] repeats the same checks by hand.
+"Verify Cloudflare before the release" stops before replacing files, leaving the live site unchanged. Fix what the message names and redeploy. Reproduce manually using the [[Verification Checklist|Verification-Checklist]].
 
-| Message (start) | Main causes and fixes |
+| Message (prefix) | Main causes and fixes |
 | --- | --- |
-| `XSERVER_HOST does not serve <host>'s app from DEPLOY_DIRECTORY …` | Whether `HEALTHCHECK_URL`'s host is the environment's canonical host, `DEPLOY_DIRECTORY` is that host's public directory, `XSERVER_HOST` is that server, and the origin certificate is valid for the host (checklist 1-4; if not, "525, 526, and other SSL errors") |
-| `https://<host><path> answered an anonymous request without redirecting to Cloudflare Access.` | "Anonymous requests are not redirected to Access's sign-in" below |
-| `Cloudflare sent the secret to the origin over plain HTTP; set the SSL/TLS mode to Full (strict) and rotate the secret.` | The mode is Flexible, or a rule lowers it. Restore Full (strict); the secret traveled in plain text, so rotate it as in "When a secret leaks" in [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
-| `Cloudflare did not serve the check file at https://<host>/…/gated.jpg (status N) …` | Narrow it down by status. `403`: the Transform Rule (expression misses the host, value differs from GitHub's `CLOUDFLARE_PROXY_SECRET`, or the rule is off) or Access rejecting the token. `302` or `401`: the service token ("The service token is not accepted" below). `525` or `526`: the origin certificate. No response or `5xx`: whether the DNS record is Proxied and points to XServer's IP |
-| `Cloudflare may answer https://<host>/up itself …` | Cloudflare answers `/up` before the origin does. Remove what causes it: a policy setup that refuses the token (no Service Auth policy on the application), challenges from Bot Fight Mode or the WAF, a Cache Rule covering `/up`, or a Worker |
-| `The origin answered N to a direct request without the secret instead of 403 …` | A `200` means X Accelerator or the server cache is on (turn the server cache off first). Or an app added a top-level `Require` to `.htaccess`, which joins the secret check with OR and lets requests through; add conditions inside `RequireAll` |
-| `Cloudflare sent the secret to the origin over plain HTTP; turn on Always Use HTTPS, keep ssl in the Transform Rule, and rotate the secret.` | The Transform Rule's expression lost `and ssl` and Always Use HTTPS is off. Fix both and rotate the secret |
-| `Cloudflare does not redirect http://<host> to HTTPS; turn on Always Use HTTPS.` | Turn on Always Use HTTPS in **SSL/TLS > Edge Certificates** |
+| `XSERVER_HOST does not serve <host>'s app from DEPLOY_DIRECTORY …` | Check `HEALTHCHECK_URL`, `DEPLOY_DIRECTORY`, `XSERVER_HOST`, and origin certificate validity for the host (checklist 1-4) |
+| `https://<host><path> answered an anonymous request without redirecting to Cloudflare Access.` | See "Anonymous requests are not redirected to Access's sign-in" below |
+| `Cloudflare sent the secret to the origin over plain HTTP; set the SSL/TLS mode to Full (strict) and rotate the secret.` | Encryption mode is Flexible or lowered by a rule. Restore Full (strict) and rotate the exposed secret per "When a secret leaks" in [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
+| `Cloudflare did not serve the check file at https://<host>/…/gated.jpg (status N) …` | `403`: Transform Rule (expression, secret mismatch, disabled) or Access token. `302` / `401`: Service Token ("The service token is not accepted"). `525` / `526`: origin certificate. No response / `5xx`: verify DNS is Proxied to XServer's IP |
+| `Cloudflare may answer https://<host>/up itself …` | Cloudflare answered before the origin. Fix missing Service Auth policy, disable Bot Fight Mode / WAF challenges, or remove Cache Rules / Workers matching `/up` |
+| `The origin answered N to a direct request without the secret instead of 403 …` | `200` indicates X Accelerator or server cache is ON (disable server cache first), or a top-level `Require` in `.htaccess` joined the secret check with OR (move conditions inside `RequireAll`) |
+| `Cloudflare sent the secret to the origin over plain HTTP; turn on Always Use HTTPS, keep ssl in the Transform Rule, and rotate the secret.` | Transform Rule lost `and ssl` and Always Use HTTPS is off. Fix both and rotate the secret |
+| `Cloudflare does not redirect http://<host> to HTTPS; turn on Always Use HTTPS.` | Enable Always Use HTTPS in **SSL/TLS > Edge Certificates** |
 
 ### Failure at "Verify release health"
 
-`Release health check failed: <URL> returned <status> (<cf-cache-status>).` means `/up` did not answer correctly after the release was replaced. The release is already live.
+`Release health check failed: <URL> returned <status> (<cf-cache-status>).` occurs after release files are replaced:
 
-- `500` or similar with `cf-cache-status` `DYNAMIC`: the app does not boot ("500 after deploying, with nothing in the Laravel log" below).
-- `no response`: no response arrived (DNS, TLS, a timeout, and so on). Check with 1-2 and 1-3 of the [[Verification Checklist|Verification-Checklist]].
-- No `cf-cache-status`: Cloudflare itself may have answered, such as a Worker or rule acting on `/up`.
-- A cache status such as `HIT`: "`/up` is cached" below.
-- `302`, `401`, or `403`: on an environment behind Access, "The service token is not accepted" below. For `403`, also check "Requests through Cloudflare get 403" below.
+- `500` with `cf-cache-status: DYNAMIC`: app failed to boot ("500 after deploying, with nothing in the Laravel log" below).
+- `no response`: DNS, TLS, or timeout issue; check checklist 1-2 and 1-3.
+- Missing `cf-cache-status`: a Worker or Cloudflare rule may be answering `/up`.
+- Cache status such as `HIT`: see "`/up` is cached" below.
+- `302`, `401`, or `403`: see "The service token is not accepted" and (for `403`) "Requests through Cloudflare get 403".
 
 ### 500 after deploying, with nothing in the Laravel log
 
-A boot check may have refused to start. Check the server's `.env`:
+Likely a boot guard or server `.env` / PHP mismatch. Verify on the server:
 
 - `APP_DEBUG` is not `true` (refused in `production` and `develop`)
 - `PASSKEYS_USER_HANDLE_SECRET` is set (required in `production`)
-- `APP_URL` matches the real host (requests for any other host are rejected)
+- `APP_URL` matches the actual host
+- The domain's Web PHP version in XServer is set to PHP 8.5
 
-After fixing `.env`, rebuild the config cache: run `php8.5 artisan config:cache` on the server, or deploy again.
+After fixing `.env`, run `/usr/bin/php8.5 artisan config:cache` on the server or redeploy.
 
-### The site stays on the maintenance page
+### Site stays on the maintenance page
 
-A deployment failed midway. See "When a deployment fails" in [[Deployment and Operations|Deployment-and-Operations]].
+A server-side deployment command failed midway. See "When a deployment fails" in [[Deployment and Operations|Deployment-and-Operations]].
 
 ## Cloudflare and Access
 
-Every fix here keeps web records Proxied and Full (strict) in place. Do not switch the proxy to DNS only or lower the encryption mode to narrow down a cause.
+All fixes below **keep web records Proxied and Full (strict) enabled**. Never switch Proxy to DNS only or lower the encryption mode to troubleshoot.
 
 ### Requests through Cloudflare get 403
 
-- **Cloudflare blocks it**: in the "Events" tab of **Security > Analytics**, check whether the WAF or Bot Fight Mode stopped the request ("The WAF blocks legitimate traffic" below).
-- **The origin rejects the secret**: check that the Transform Rule's expression includes the host, the rule is on, its value equals GitHub's `CLOUDFLARE_PROXY_SECRET`, and that value has been deployed (after changing the secret without deploying, the live `.htaccess` still expects the old one). If you cannot tell whether they match, set both to a new value as in "Rotating the proxy secret" in [[Deployment and Operations|Deployment-and-Operations]].
-- **The host is not allowed**: check that the host names in `.htaccess` and `.htaccess.develop` were replaced with your domain.
-- **XServer features**: check that XServer's 「WAF設定」 (WAF) or 「アクセス制限」 (access restriction) is not blocking the request.
-- A 403 for dotfiles such as `.env` is expected.
+- **Blocked by Cloudflare**: Check the Events tab in **Security > Analytics** for WAF or Bot Fight Mode blocks ("The WAF blocks legitimate traffic").
+- **Origin secret mismatch**: Verify the Transform Rule includes the host, is enabled, matches GitHub's `CLOUDFLARE_PROXY_SECRET`, and has been deployed. If unsure, realign both via "Rotating the proxy secret" in [[Deployment and Operations|Deployment-and-Operations]].
+- **Unlisted host**: Check that `.htaccess` and `.htaccess.develop` use your actual domain.
+- **XServer controls**: Check XServer's 「WAF設定」 and 「アクセス制限」.
+- `403` for dotfiles like `.env` is expected.
 
 ### Access sign-in fails
 
-- The person is a **member** of the Cloudflare account (their invitation is not stuck at "Pending" on **Members**).
-- Their address is in the **Emails of Include** in the Allow policy, and they are not signed in to Cloudflare with a different address.
-- The policy has the form "Include: Emails" with "Require: Cloudflare Account Member". Addresses listed in Require let nobody through.
-- The application's identity providers include Cloudflare, and the person falls under the identity provider's "Restrict to account members" (is an account member).
-- Look up the reason for the refusal in Zero Trust's Access authentication logs.
+- The user is an active **member** of the Cloudflare account (not Pending on **Members**).
+- Their email is in **Include: Emails** of the Allow policy and matches the Cloudflare account they signed in with.
+- The policy combines "Include: Emails" with "Require: Cloudflare Account Member" (putting emails in Require blocks everyone).
+- The Cloudflare Identity Provider is selected and has "Restrict to account members" enabled.
+- Check Zero Trust Access authentication logs for the exact rejection reason.
 
-### The Access sign-in keeps looping
+### Access sign-in loops
 
-- Clear the cookies for the host and for `<team-name>.cloudflareaccess.com`, then try again.
-- No application other than the ACME one overlaps the same host (**Zero Trust > Access controls > Applications**). For a pre-launch Production, put `example.com` and `www.example.com` in the same application.
-- The encryption mode is Full (strict). Under Flexible, the origin's HTTPS redirect keeps repeating.
+- Clear cookies for both the app host and `<team-name>.cloudflareaccess.com`.
+- Check that no application besides the ACME exception overlaps the same host (put `example.com` and `www.example.com` in one app for pre-launch Production).
+- Confirm encryption mode is Full (strict) (Flexible loops origin HTTPS redirects).
 
 ### Anonymous requests are not redirected to Access's sign-in
 
-When anonymous requests for `/`, `/up`, or a static file get something other than a redirect to `https://<team-name>.cloudflareaccess.com/`:
-
-- The Access application covers the whole host (empty Path), and for a pre-launch Production also `www.example.com`.
-- No application other than the ACME one, no Bypass policy, and no public exception covers paths under the host. In particular, `/up` is not bypassed.
-- For a 401: "401 Response for Service Auth policies" and "Managed OAuth" under **Advanced settings** on the application, and "Return 401 response for non-browser traffic" in **Access settings**, are off.
-- If delivery reports this for a public Production without Access, `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` are still in the `Production` environment. Delete them.
+- Confirm the whole-host Access app has an empty Path (and covers `www.example.com` for pre-launch Production).
+- Confirm no non-ACME application, Bypass policy, or public exception matches paths under the host (especially `/up`).
+- On 401 responses: confirm all three settings are Off ("401 Response for Service Auth policies", "Managed OAuth", and "Return 401 response for non-browser traffic").
+- On a public Production without Access, delete leftover `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` from GitHub's `Production` environment.
 
 ### The service token is not accepted
 
-When `/up` with the token in [[Verification Checklist|Verification-Checklist]] 2-4 does not answer 200:
-
-- The token has not expired or been disabled (**Zero Trust > Access controls > Service credentials > Service Tokens**). The fixes are in "Access service token expiry" in [[Deployment and Operations|Deployment-and-Operations]].
-- GitHub's `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` match the environment's token.
-- The application has a Service Auth policy whose Include names this token.
+- Confirm the token is neither expired nor disabled (see "Access service token expiry" in [[Deployment and Operations|Deployment-and-Operations]]).
+- Confirm GitHub's `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` match the environment's token.
+- Confirm the Access application attaches a Service Auth policy including that token.
 
 ### Direct requests reach the origin
 
-When [[Verification Checklist|Verification-Checklist]] 2-6 prints something other than `403`:
-
-- The new `.htaccess` is not deployed yet (origin protection takes effect on deployment). Finish a deployment.
-- XServer's 「サーバーキャッシュ設定」 (server cache) or 「Xアクセラレータ」 (X Accelerator) is on, and its cache answers before `.htaccess`. Turn the server cache off first, then deploy again.
-- An app added a top-level `Require` to `.htaccess`, which joins the check with OR. Add conditions inside `RequireAll`.
-- Paths under `/.well-known/acme-challenge/` are readable directly by design.
+- First deployment has not completed yet (origin protection takes effect when the new `.htaccess` is deployed).
+- XServer's 「サーバーキャッシュ設定」 or 「Xアクセラレータ」 is ON (turn server cache OFF first, then redeploy).
+- A top-level `Require` was added to `.htaccess`, combining with the secret check via OR (place conditions inside `RequireAll`).
+- `/.well-known/acme-challenge/` is directly reachable by design.
 
 ### Visitor IP addresses are not restored
 
-When logs or sessions show Cloudflare's edge addresses:
-
 - Pseudo IPv4 under **Network** is not set to "Overwrite Headers".
-- "Remove visitor IP headers" in the "Managed Transforms" tab of **Rules > Settings** is off.
-- The app has not added settings that trust `X-Forwarded-For` or middleware that rewrites the IP address. Harnavel's `public/index.php` uses `CF-Connecting-IP` only from requests whose secret matches.
-- Edge addresses in XServer's access log are expected.
+- "Remove visitor IP headers" under **Rules > Settings > Managed Transforms** is Off.
+- No app config trusts `X-Forwarded-For` or rewrites client IPs (`public/index.php` accepts `CF-Connecting-IP` only when the secret matches).
+- Cloudflare edge IPs in XServer's access log are expected.
 
 ### `/up` is cached
 
-A `cf-cache-status` of `HIT`, `MISS`, `EXPIRED`, or similar on `/up` means a Cache Rule or similar made `/up` (or every URL) cacheable. Take `/up` out of that rule, then in **Caching > Configuration** choose "Custom Purge" under "Purge Cache" and purge the `/up` URL. Delivery's health check treats an `/up` answered from cache as a failure.
+A Cache Rule is making `/up` (or all URLs) cacheable. Exclude `/up` from that rule and purge `/up` via **Caching > Configuration > Purge Cache > Custom Purge**.
 
 ### Static files do not update
 
-- Vite's files (`/build/assets/`) get new names with every build, so stale copies do not linger.
-- Static files without a hash (`favicon.ico`, the Open Graph image, `robots.txt`, and so on) are cached for Cloudflare's default period (2 hours for successful responses). To refresh one sooner, choose "Custom Purge" under "Purge Cache" in **Caching > Configuration** and purge its URL.
-- XServer's 「ブラウザキャッシュ設定」 (browser cache), when on, adds cache lifetimes of up to 7 days. Turn it off.
-- While investigating, "Development Mode" in **Caching > Configuration** suspends caching (it turns itself off after 3 hours).
+- Vite assets (`/build/assets/`) have content-hashed filenames and never stay stale.
+- Unhashed static files (`favicon.ico`, Open Graph image, `robots.txt`, etc.) cache for Cloudflare's default 2 hours; use Custom Purge for immediate refresh.
+- Turn XServer's 「ブラウザキャッシュ設定」 OFF if enabled.
+- During debugging, **Caching > Configuration > Development Mode** temporarily pauses caching (auto-expires after 3 hours).
 
 ### The WAF blocks legitimate traffic
 
-- In the "Events" tab of **Security > Analytics**, find the rule and the request (Free shows sampled logs).
-- For a false positive in Cloudflare's WAF, exempt only that condition (a path, for example) with a WAF custom rule. Do not turn off the WAF as a whole.
-- A request blocked by XServer's 「WAF設定」 shows XServer's error page and never appears in Cloudflare's logs. Review the matching item of XServer's WAF.
-- If delivery's checks are blocked, confirm Bot Fight Mode is off.
+- Inspect the rule in **Security > Analytics** (Events tab) and exempt only the specific condition (such as a path) via a WAF custom rule; do not disable the WAF globally.
+- Blocks by XServer's 「WAF設定」 show an XServer error page and do not appear in Cloudflare logs.
+- If `delivery` checks are blocked, confirm Bot Fight Mode is Off.
 
 ## SSL
 
-These fixes also keep Proxied records and Full (strict) in place.
+All SSL fixes keep Proxied records and Full (strict) in place.
 
 ### 525, 526, and other SSL errors
 
-When Cloudflare cannot validate XServer's certificate, it returns `526` (invalid certificate) or `525` (TLS handshake failed).
+Cloudflare returns `526` (invalid certificate) or `525` (TLS handshake failure) when it cannot validate XServer's origin certificate:
 
-- Check the origin certificate's expiry and hosts with [[Verification Checklist|Verification-Checklist]] 1-4.
+- Check expiry and covered hosts via [[Verification Checklist|Verification-Checklist]] 1-4.
 - **Expired**: follow "Reissuing the SSL certificate with DNS validation" in [[Deployment and Operations|Deployment-and-Operations]].
-- **Not issued yet, or the host is missing**: turn the domain or subdomain ON in XServer's 「SSL設定」 (step 6 of [[Cloudflare Setup|Cloudflare-Setup]]). This also happens when the domain or subdomain was never added to XServer.
-- A deeper host such as `a.dev.example.com` is outside Universal SSL. Use a first-level host.
+- **Missing or uncovered host**: turn the domain or subdomain ON in XServer's 「SSL設定」 (step 6 of [[Cloudflare Setup|Cloudflare-Setup]]), and verify it was added to XServer.
+- Second-level subdomains like `a.dev.example.com` are outside Universal SSL; use first-level subdomains.
 
 ### SSL cannot be issued with DNS validation
 
-When XServer shows 「トークンのDNSレコードが見つかりませんでした。」 (the token's DNS record was not found) or similar:
+When XServer reports 「トークンのDNSレコードが見つかりませんでした。」 or similar:
 
-- **All** the records XServer showed are added.
-- The name does not carry `example.com` twice, and the type and value match what was shown (no surrounding spaces or extra quotes).
-- Proxy status is DNS only (a CNAME was not made Proxied).
-- The zone is Active and the nameserver switch is complete (checklist 1-1).
-- The `dig` commands from step 6 of [[Cloudflare Setup|Cloudflare-Setup]] return the value from both Cloudflare's nameserver and a public resolver. Wait until they do, then select 「ONにする」 again. A retry may show new values; replace the records with them.
-- With DNSSEC, the registrar's DS record matches Cloudflare's. A mismatch makes the name unresolvable.
-- With CAA records, they allow the issuer of XServer's certificates.
+- **All** validation records shown by XServer are added.
+- Names do not duplicate `example.com`, and types/values match exactly (no trailing spaces or extra quotes).
+- Proxy status is DNS only (including CNAMEs).
+- Zone status is Active and nameservers switched cleanly (checklist 1-1).
+- Wait until both `dig` checks from step 6 of [[Cloudflare Setup|Cloudflare-Setup]] return the value before clicking 「ONにする」 again (retrying may generate new token values; update records accordingly).
+- If using DNSSEC, confirm registrar DS records match Cloudflare.
+- If using CAA records, confirm they authorize XServer's certificate issuer.
 
 ### The ACME challenge path does not work
 
-When [[Verification Checklist|Verification-Checklist]] 3-2 prints NG, narrow it down by the status and URL in the output.
+When [[Verification Checklist|Verification-Checklist]] 3-2 prints `NG:`, diagnose from the status, URL, and cache header:
 
-- **Redirected to Access's sign-in (`cloudflareaccess.com`)**: the ACME application is missing, its Path differs from `.well-known/acme-challenge/*`, it covers another host, or its policy is not `acme-challenge-bypass` (Bypass, Include: Everyone).
-- **`403`**: the probe file is inside `public/` (it belongs under `.well-known/acme-challenge/` directly in the deploy directory); the deployed `.htaccess` is not the latest template's, which exempts the ACME path; or a Cloudflare WAF custom rule, XServer's 「WAF設定」, or 「アクセス制限」 blocks it.
-- **`404`**: the file is gone. Check that the app's `delivery.yml` still has the rsync option `--exclude='/.well-known/acme-challenge/'`.
-- **Redirected to another host or URL**: check that the template `.htaccess` order is intact and that XServer's 「サイト転送設定」 (site redirect) is not in use.
-- **`526`**: the origin certificate has already expired. HTTP-01 cannot renew it; issue it again with DNS validation.
-- **`cf-cache-status` of `HIT`**: remove the rule that made this path cacheable.
+- **URL is `cloudflareaccess.com`**: missing ACME Bypass app, wrong Path (must be `.well-known/acme-challenge/*`), wrong host, or wrong policy (must be `acme-challenge-bypass`: Bypass, Include Everyone).
+- **`403`**: probe placed inside `public/` instead of directly under the deploy directory, outdated `.htaccess` without the ACME exemption, or blocked by a Cloudflare WAF custom rule / XServer 「WAF設定」 / 「アクセス制限」.
+- **`404`**: file missing; confirm `delivery.yml` keeps `--exclude='/.well-known/acme-challenge/'`.
+- **Redirected to another host or URL**: verify `.htaccess` rule ordering and ensure XServer's 「サイト転送設定」 is unused.
+- **`526`**: origin certificate already expired; HTTP-01 cannot renew it—reissue via DNS validation.
+- **`cf-cache-status` is `HIT` etc.**: remove the rule caching this path.
+- **Status 200 and matching URL, yet `NG`**: response body did not match `$probe` byte for byte (an error page or extra output was returned).
 
 ### SSL auto-renewal fails
 
-When XServer emails a renewal failure, or the expiry has not changed after the renewal window:
+When XServer emails a renewal failure or expiry has not updated after the renewal window:
 
-1. Check the ACME path for every host the certificate covers with section 3 of the [[Verification Checklist|Verification-Checklist]], and fix any NG with "The ACME challenge path does not work" above.
-2. Among the causes XServer's FAQ lists, confirm the server panel's 「アクセス制限」 (access restriction) and 「サイト転送設定」 (site redirect) are not in use.
-3. After fixing, select the host in XServer's 「SSL設定」 and choose 「更新」 (renew) to renew manually. If no 「更新」 appears, auto-renewal has already finished.
-4. If the manual 「更新」 does not help, or the certificate has expired, follow "Reissuing the SSL certificate with DNS validation" in [[Deployment and Operations|Deployment-and-Operations]] without waiting for expiry.
+1. Check the ACME path on every host covered by the certificate with section 3 of the [[Verification Checklist|Verification-Checklist]], fixing any `NG` via "The ACME challenge path does not work" above.
+2. Confirm XServer's 「アクセス制限」 and 「サイト転送設定」 are unused.
+3. Try manual renewal via 「更新」 in XServer's 「SSL設定」 (no 「更新」 button means renewal already succeeded).
+4. If manual renewal fails or the certificate expired, follow "Reissuing the SSL certificate with DNS validation" in [[Deployment and Operations|Deployment-and-Operations]] without waiting for expiry.
 
-XServer does not guarantee auto-renewal behind Cloudflare's proxy. Fix the cause without changing the proxy or Full (strict).
+XServer does not guarantee auto-renewal behind Cloudflare's proxy; resolve or reissue via DNS validation without disabling Proxy or Full (strict).
 
 ## Still stuck
 
-- Ask an agent to run the `runtime-investigate` skill for a deployed environment.
-- For a suspected template bug, open an [issue](https://github.com/lefmarna/harnavel/issues). Report vulnerabilities privately through "Report a vulnerability" on the repository's Security tab, not in a public issue.
+- Ask an agent to run `runtime-investigate` against a deployed environment.
+- Report suspected template bugs via an [issue](https://github.com/lefmarna/harnavel/issues). Report security vulnerabilities privately through "Report a vulnerability" on the repository's Security tab.

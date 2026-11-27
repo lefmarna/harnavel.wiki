@@ -1,54 +1,68 @@
 [[日本語|テンプレート更新の取り込み]] | **English**
 
-Harnavel is not a scaffold you copy once. Improvements are meant to travel both ways: template updates flow into derived apps, and generic improvements grown in an app flow back to the template ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)).
+This page explains how Harnavel operates as a continuously improved shared foundation—separating template-owned and app-owned responsibilities so updates flow cleanly in both directions.
 
-## Who owns what
+## Continuous improvement loop
 
-Every file and hunk falls into one of three groups.
+Harnavel is designed for ongoing two-way improvement rather than one-time project generation ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)).
+
+```text
+Harnavel (Template)
+  ├─ Create derived app (git clone + project-docs-init)
+  ├─ Pull template updates (merge-template skill)   ──▶ Derived apps A / B / ...
+  └─ Feed generic improvements back (absorb-from-apps) ◀── Lessons from derived apps
+```
+
+- Upgrades to Laravel, toolchains, CI, security baselines, and the AI-agent harness land once in the template and flow into every derived app.
+- Generic improvements discovered while building a derived app can move back into the template so all apps benefit.
+
+## Responsibility boundaries
+
+To make template merges predictable, every file and section falls into one of three ownership groups:
 
 | Group | Rule | Examples |
 | --- | --- | --- |
-| **Shared** | Follow the template | Authentication and settings foundations, test infrastructure, architecture rules, CI, Template ADRs, bundled skills |
-| **Hybrid** | Take template-origin changes, keep app content | `README.md`, `AGENTS.md`, `delivery.yml`, `mise.toml`, `renovate.json`, dependency manifests |
-| **App-owned** | Preserve the app | Domain behavior, pages and copy, branding, environment values, lockfiles, `GLOSSARY.md`, App ADRs |
+| **Shared** | Match the template | Authentication & settings base, test harness, architecture tests, CI, Template ADRs, bundled skills |
+| **Hybrid** | Take template changes while preserving app content | `README.md`, `AGENTS.md`, `delivery.yml`, `mise.toml`, `renovate.json`, dependency manifests |
+| **App-owned** | Keep the app's version | Domain behavior, custom pages and copy, branding assets, environment values, lockfiles, `GLOSSARY.md`, App ADRs |
 
-The closer a derived app keeps the template's names and structure, the easier later merges are. A generic improvement belongs in the template, not in one app's private variation.
+Keeping the template's naming and structure minimizes merge friction. Put generic improvements in the template rather than maintaining app-specific forks of shared code.
 
 ## Pulling template updates
 
 Prerequisite: the template is registered as a remote named `template` ([[Getting Started|Getting-Started]]).
 
-In a worktree for the merge, ask an agent to run the [`merge-template`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/merge-template/SKILL.md) skill. It:
+In a dedicated worktree, ask an AI agent to run the [`merge-template`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/merge-template/SKILL.md) skill. It:
 
-1. Runs `git pull --no-commit --no-ff template main`, which stops before committing even without conflicts.
-2. Resolves each conflict by the ownership groups above.
-3. Reviews the README and dependencies, including files that merged cleanly.
-4. Runs checks and stops with the result staged, so you review before committing.
+1. Runs `git pull --no-commit --no-ff template main`, stopping before committing even if there are no conflicts.
+2. Resolves conflicts according to the ownership groups above.
+3. Audits `README.md` and dependency manifests, including files that merged cleanly.
+4. Runs checks and stops with changes staged for human review before committing.
 
-The skill takes care of these in particular:
+Key details handled by the skill:
 
-- **README**: a derived app's README comes from a dedicated scaffold. Only the bodies of the `app:overview`, `app:development`, and `app:notices` blocks belong to the app; everything else follows the scaffold. `README.en.md`, the template's own English introduction, is deleted.
-- **Dependencies**: constraints the template declares are shared, and lockfiles are app-owned. The template's lockfiles are never adopted as they are.
-- **Calibration points**: where shared tests reach app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `tests/Pest.php`, and a few more), the app's values stay.
-- **Migrations**: when the template folds migrations, an app whose production database cannot be rebuilt keeps the ones it already applied.
-- **Bundled skills**: kept identical to the template's.
+- **`README.md`**: Derived apps use a scaffold where only the bodies of `app:overview`, `app:development`, and `app:notices` are app-owned; text outside those markers tracks the scaffold, and `README.en.md` is deleted.
+- **Dependencies**: Shared version constraints come from the template, while lockfiles remain app-owned; template lockfiles are never copied verbatim.
+- **Calibration points**: Places where shared tests reference app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `tests/Pest.php`, etc.) keep the app's values.
+- **Migrations**: If the template squashes migrations, apps with an existing production database retain already-applied migrations.
+- **Bundled skills**: Kept identical to the template.
 
-Keep a template merge separate from routine dependency updates and unrelated fixes, so a regression stays attributable.
+Keep each template merge in its own commit/PR, separate from routine dependency updates or feature changes, so regressions remain easy to trace.
 
-### When Cloudflare or delivery settings change
+### When Cloudflare or deployment files change
 
-When a merge touches `delivery.yml`, `.htaccess`, `.htaccess.develop`, `public/.htaccess`, or `public/index.php`, the skill reports these checks as remaining work. Delivery does not check the ACME path or alternate hosts such as `www`, so a person does.
+If a merge touches `delivery.yml`, `.htaccess`, `.htaccess.develop`, `public/.htaccess`, or `public/index.php`, the skill reports two manual checks (since `delivery` does not verify the ACME path or alternate hosts such as `www`):
 
-1. **Before deploying** (environments with Access): on every host the Transform Rules cover, anonymous requests for `/`, `/up`, and a static file redirect to Access's sign-in, and Zero Trust's only exception is the `/.well-known/acme-challenge/*` Bypass ([[Verification Checklist|Verification-Checklist]] 2-1 and 2-9).
-2. **After deploying** (every environment host): an unauthenticated `http://` request for a probe file placed under `/.well-known/acme-challenge/` returns the expected body (section 3 of the same page), and alternate hosts such as `www` redirect to the canonical URL (1-7).
+1. **Before deploying** (Access-protected environments): confirm anonymous requests to `/`, `/up`, and static files redirect to Access sign-in on every Transform Rule host, and that the only Zero Trust exception is the `/.well-known/acme-challenge/*` Bypass ([[Verification Checklist|Verification-Checklist]] 2-1 and 2-9).
+2. **After deploying** (all environment hosts): confirm an unauthenticated HTTP/HTTPS probe under `/.well-known/acme-challenge/` returns the exact expected body (section 3), and alternate hosts such as `www` redirect to the canonical URL (1-7).
 
-## Sending improvements back
+## Feeding generic improvements back
 
-When a derived app produces an improvement every app could use, move it into the template.
+When a derived app develops a reusable improvement, promote it into the template:
 
-- **You own the template** (for example a fork of Harnavel that serves as your own template): in the template repository, ask for the [`absorb-from-apps`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/absorb-from-apps/SKILL.md) skill. It compares several derived apps with the template, picks the best version of each change worth sharing, and applies it to the template. Each app then pulls and converges.
-- **You want to propose it to Harnavel itself**: open an [issue](https://github.com/lefmarna/harnavel/issues) or a pull request. Harnavel is the author's personal foundation, so adoption is not promised.
+- **If you maintain your own template fork**: run the [`absorb-from-apps`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/absorb-from-apps/SKILL.md) skill in the template repository. It compares multiple derived apps against the template, adopts the cleanest design into the template, and prepares apps to converge via `merge-template`.
+- **To propose changes upstream to Harnavel**: open an [issue](https://github.com/lefmarna/harnavel/issues) or pull request (note that adoption is not guaranteed, as Harnavel is the author's personal foundation).
 
 ## Laravel and toolchain upgrades
 
-Upgrades of Laravel, PHP, Node, pnpm, and the like happen in the template (the `update-laravel-packages` skill), and derived apps receive them through the merge above. Renovate and the `security` workflow handle a derived app's routine updates ([[Deployment and Operations|Deployment-and-Operations]]).
+Major framework and runtime upgrades (Laravel, PHP, Node, pnpm) happen in the template via `update-laravel-packages`, and derived apps pull them through `merge-template`. Routine updates and vulnerability fixes in derived apps are handled automatically by Renovate and the `security` workflow ([[Deployment and Operations|Deployment-and-Operations]]).
