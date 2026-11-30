@@ -16,6 +16,14 @@ Harnavel is not a scaffold you copy once and forget. It brings development ergon
 - **Practical production operations on Cloudflare + XServer**: A shared-hosting design requiring no long-running processes or SSR sits behind Cloudflare (Free / Zero Trust Free) for CDN caching, WAF, DDoS protection, and Access. Origin protection and user authentication stay separate, and GitHub Actions validates Cloudflare settings before deploying. (XServer hosting and domain fees are separate.)
 - **Continuous two-way template evolution**: Clear ownership boundaries between shared and app-owned files let derived apps pull template improvements and feed generic improvements back into the template.
 
+## System architecture
+
+![Harnavel System Architecture Overview](images/system-architecture-en.png)
+
+- **Standard foundation (solid lines)**: GitHub Actions runs quality checks and pre-flight verification before deploying to XServer, and all Develop and Production web traffic goes through Cloudflare (Free / Zero Trust Free). For the local Docker, worktree, Orca, and AI-harness layout, see the diagram in [[Development Environment|Development-Environment]].
+- **Optional CI offload (dashed lines)**: Configure the CircleCI PR triggers and Google Cloud Storage (GCS) permissions first, then set the Actions variables (`E2E_RECORD_BUCKET` and `GCP_WORKLOAD_IDENTITY_PROVIDER`) last to switch PR E2E and mutation testing to CircleCI (setting `E2E_RECORD_BUCKET` beforehand disables GitHub Actions PR E2E and `main` PR mutation testing without an active replacement). CircleCI writes tree-keyed E2E proofs to GCS over OIDC, and `delivery` reads that proof to avoid retesting—falling back to post-merge E2E on GitHub Actions when no valid proof exists (mutation testing is not run by `delivery`; see [[Testing and Quality|Testing-and-Quality]]).
+- **Optional external integrations (dashed lines)**: Google Cloud (Google OAuth sign-in), Discord (error notifications), and Google Analytics / AdSense can be enabled via environment variables as needed ([[Features and Customization|Features-and-Customization]]).
+
 ## When it is not a fit
 
 - Your app needs **long-running processes**: queue workers, SSR, or WebSockets.
@@ -31,7 +39,7 @@ Harnavel is not a scaffold you copy once and forget. It brings development ergon
 | Public-site basics | Server-rendered SEO meta, Open Graph, JSON-LD structured data, Google Analytics / AdSense hooks, error pages, Discord error notifications |
 | Development environment | Docker (Nginx / PHP / MariaDB / Mailpit), `mise` tasks, per-worktree isolated databases and ports |
 | Quality checks | Pest (feature, architecture, mutation), Playwright, Larastan, Pint, Vite+ (Oxlint / Oxfmt), TypeScript, pre-commit hooks |
-| CI / deployment | GitHub Actions checks and XServer deployment with Cloudflare pre-flight verification, automated dependency and vulnerability updates via Renovate and `security` |
+| CI / deployment | GitHub Actions checks and XServer deployment with Cloudflare pre-flight verification, optional CircleCI + GCS offload, automated dependency and vulnerability updates via Renovate and `security` |
 | AI agents | `AGENTS.md`, skills, Laravel Boost MCP, end-of-turn verification hook, ADRs |
 
 ## How to read this guide

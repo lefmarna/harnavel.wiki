@@ -6,12 +6,7 @@
 
 ## 構成と採用理由
 
-```text
-訪問者 ──HTTPS──▶ Cloudflare ──HTTPS（Full (strict)）──▶ XServer（nginx → Apache の .htaccess → Laravel）
-                 ├ DNS、CDN、WAF、DDoS 保護
-                 ├ Access（Develop の利用者を認証）
-                 └ 秘密ヘッダーの付与（オリジン保護）
-```
+![Cloudflare + XServer の通信経路・認証・オリジン保護](images/cloudflare-xserver-ja.png)
 
 XServer の共有ホスティングは常駐プロセスやネットワーク層のアクセス制御を使えない一方、Cloudflare を前段に置くことで次の価値を得られます。
 

@@ -78,6 +78,8 @@ Playwright starts Vite and its dedicated E2E server (web port + 5) automatically
 
 ## CI workflows
 
+![CI/CD Pipeline and Optional CircleCI + GCS Flow](images/ci-cd-flow-en.png)
+
 | Workflow | Trigger | What it runs |
 | --- | --- | --- |
 | `quality` | Non-draft PRs to `develop` / `main` | Dependency audit, Pint, Larastan, Oxlint / Oxfmt, TypeScript, `actionlint`, `lint:docs`, deploy-config checks, build, Pest, E2E |
@@ -88,7 +90,7 @@ Playwright starts Vite and its dedicated E2E server (web port + 5) automatically
 - **Use draft PRs**: CI does not run on drafts, so open a draft early while relying on pre-commit hooks locally, then mark it ready when prepared.
 - **Verified build reuse**: When a merged commit has the exact Git tree already verified by a PR run, `delivery` reuses the built artifacts instead of retesting.
 - **Mutation testing on `develop` PRs**: `mutation` runs only on PRs into `main`, so run `mise run mutate --min=100` locally before merging to `develop`.
-- **Optional CircleCI offload**: Pull request E2E and mutation testing can be offloaded to CircleCI ([docs/circleci.md](https://github.com/lefmarna/harnavel/blob/main/docs/circleci.md)).
+- **Optional CircleCI + GCS offload**: Following [docs/circleci.md](https://github.com/lefmarna/harnavel/blob/main/docs/circleci.md), configure the CircleCI PR triggers and Google Cloud Storage (GCS) permissions first, then set the `E2E_RECORD_BUCKET` and `GCP_WORKLOAD_IDENTITY_PROVIDER` Actions variables last to switch pull request Playwright E2E and 4x parallel `main` PR mutation testing to CircleCI (setting `E2E_RECORD_BUCKET` beforehand disables GitHub Actions PR E2E and `main` PR mutation testing without an active replacement). CircleCI records passing Git trees (`<owner>/<repo>/e2e/<tree>.json`, deleted automatically after 3 days) in GCS over OIDC (Workload Identity Federation), and `delivery` verifies that record via OIDC to skip retesting. If no valid record exists—such as when CircleCI is out of credits—`delivery` falls back to running post-merge E2E on GitHub Actions (it does not run mutation testing; [TADR-0015](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0015-circleci-pull-request-checks.md)).
 
 See [docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md) for the complete branching and CI design.
 

@@ -16,6 +16,14 @@ Harnavel は初期コードをコピーして終わるひな形ではなく、�
 - **Cloudflare + XServer の現実的なインフラ構成**: 常駐プロセスや SSR を必要としない共有ホスティング向けの構成に、Cloudflare（Free / Zero Trust Free）の CDN・WAF・DDoS 保護・Access を前段配置します。オリジン保護とユーザー認証を分離し、GitHub Actions が設定を事前検証したうえでデプロイします（XServer の利用料とドメイン費用は別途かかります）。
 - **継続的に改善を循環させるテンプレート**: 共通部分とアプリ固有部分の責務を分離しているため、テンプレートの改善を派生アプリへ取り込み、派生アプリで得た汎用的な改善をテンプレートへ還元できます。
 
+## システム全体像
+
+![Harnavel システム全体構成図](images/system-architecture-ja.png)
+
+- **標準構成（実線）**: GitHub Actions が品質検査と事前検証を行ったうえで XServer へ配備し、本番・開発の Web トラフィックはすべて Cloudflare（Free / Zero Trust Free）を経由します。ローカル開発環境（Docker・worktree・Orca・AI ハーネス）の詳細は [[開発環境とコマンド]] の構成図を参照してください。
+- **CI オフロード（任意・破線）**: CircleCI の PR トリガーと GCS（Google Cloud Storage）の権限を先に構成したうえで、最後に Actions 変数（`E2E_RECORD_BUCKET` / `GCP_WORKLOAD_IDENTITY_PROVIDER`）を設定すると、PR の E2E とミューテーションテストが CircleCI へ切り替わります（先に `E2E_RECORD_BUCKET` を設定すると、代替先がないまま GitHub Actions 側の PR E2E と `main` PR のミューテーションテストが無効になります）。CircleCI が E2E 合格済みの Git ツリーを OIDC 経由で GCS に記録し、`delivery` がその記録を照合して再テストを省きます。未記録時は `delivery` がマージ後に GitHub Actions 上で E2E をフォールバック実行します（ミューテーションテストは実行しません。詳細は [[テストと品質チェック]]）。
+- **外部連携（任意・破線）**: 必要に応じて Google Cloud（Google ログイン OAuth）、Discord（エラー通知）、Google Analytics / AdSense を環境変数で有効化できます（[[同梱機能とカスタマイズ]]）。
+
 ## 向いていない場合
 
 - キューワーカー、SSR、WebSocket など**常駐プロセスが必要**なアプリ
@@ -31,7 +39,7 @@ Harnavel は初期コードをコピーして終わるひな形ではなく、�
 | 公開サイト向け | サーバー生成の SEO メタ・OGP・構造化データ、Google Analytics / AdSense の組み込み口、エラー画面、Discord エラー通知 |
 | 開発環境 | Docker（Nginx / PHP / MariaDB / Mailpit）、`mise` タスク、worktree ごとに分離された DB とポート |
 | 品質検査 | Pest（機能・アーキテクチャ・ミューテーション）、Playwright、Larastan、Pint、Vite+（Oxlint / Oxfmt）、TypeScript、コミット前フック |
-| CI / デプロイ | GitHub Actions による検証と Cloudflare 事前チェック付き XServer デプロイ、Renovate・`security` ワークフローによる依存・脆弱性更新 |
+| CI / デプロイ | GitHub Actions による検証と Cloudflare 事前チェック付き XServer デプロイ、任意の CircleCI + GCS オフロード、Renovate・`security` ワークフローによる依存・脆弱性更新 |
 | AI エージェント | `AGENTS.md`、スキル群、Laravel Boost MCP、応答終了時の自動検証フック、ADR |
 
 ## ガイドの読み方

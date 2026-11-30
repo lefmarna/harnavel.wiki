@@ -194,9 +194,9 @@ XServer shares cron memos across the account, so prefix each memo with app and e
 
 ## What a deployment does
 
-`delivery` validates safety before replacing files in place (no release-directory switching; [TADR-0006](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0006-in-place-deployment.md)):
+`delivery` validates safety before replacing files in place (no release-directory switching; [TADR-0006](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0006-in-place-deployment.md)). See the diagrams in [[Testing and Quality|Testing-and-Quality]] for the CI/CD flow and [[Cloudflare Setup|Cloudflare-Setup]] for Cloudflare-to-XServer traffic and protection paths:
 
-1. **Checks for a verified build**: Reuses PR-verified build artifacts if the exact Git tree passed already; otherwise runs lint, tests, and E2E.
+1. **Checks for a verified build**: Reuses PR-verified build artifacts if the exact Git tree passed already (also checking the OIDC-authenticated GCS E2E proof when CircleCI offload is enabled); otherwise runs lint, Pest, and E2E.
 2. **Audits dependencies**: Stops if vulnerabilities increased compared to the environment's last successful release.
 3. **Validates deployment configuration**: Checks `HEALTHCHECK_URL` format, `CLOUDFLARE_PROXY_SECRET` strength (≥ 32 alphanumeric/`-`/`_` chars), and Service Token completeness.
 4. **Builds the deployment package**: Excludes dev/test files via `.deployignore`; for Develop, applies `.htaccess.develop` and sets a full-disallow `robots.txt`. Embeds the secret's SHA-1 into `.htaccess` and `public/index.php`.

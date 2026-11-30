@@ -8,12 +8,7 @@ Design rationale and `delivery` assumptions live in [docs/infrastructure.md](htt
 
 ## Architecture and rationale
 
-```text
-Visitor ──HTTPS──▶ Cloudflare ──HTTPS (Full (strict))──▶ XServer (nginx → Apache .htaccess → Laravel)
-                  ├ DNS, CDN, WAF, DDoS protection
-                  ├ Access (authenticates Develop's users)
-                  └ adds the secret header (origin protection)
-```
+![Cloudflare + XServer Traffic, Access, and Origin Protection](images/cloudflare-xserver-en.png)
 
 XServer shared hosting cannot run resident processes or network-level access controls. Fronting it with Cloudflare provides:
 

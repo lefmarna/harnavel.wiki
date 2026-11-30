@@ -6,13 +6,7 @@ This page explains Harnavel's isolated worktree architecture, parallel developme
 
 Each application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while isolating Nginx, PHP, and databases per worktree.
 
-```text
-Application (owned by the primary checkout)
-├─ Shared: MariaDB 10.11 / Mailpit / Composer cache
-├─ Primary checkout   … Nginx + PHP, DBs: app / app_testing / app_e2e
-├─ Extra worktree A   … Nginx + PHP, DBs: app_w<hash> / …_testing / …_e2e
-└─ Extra worktree B   … same
-```
+![Local Development Environment Architecture](images/local-dev-environment-en.png)
 
 This layout keeps memory overhead low while letting multiple tasks and AI agents run in parallel without colliding.
 
