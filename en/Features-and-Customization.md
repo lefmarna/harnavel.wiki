@@ -16,12 +16,12 @@ Built on Laravel Fortify with common modern sign-in methods and account manageme
 | Registration, sign-in, sign-out | Every sign-in is remembered |
 | Password reset | Via a signed email link |
 | Email verification | Only verified accounts can open the dashboard |
-| Passkeys (WebAuthn) | Supported alongside passwords and Google for registration and sign-in; adding one requires a verified email ([TADR-0013](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0013-passkey-credentials.md)) |
+| Passkeys (WebAuthn) | Built on Fortify's passkey support and `@laravel/passkeys` alongside passwords and Google; adding one requires a verified email, and registration/deletion lock the user row to prevent races with session revocation ([TADR-0013](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0013-passkey-credentials.md), [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md)) |
 | Google sign-in and linking | The button appears only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set |
 
 - TOTP two-factor authentication is not enabled.
 - Passwords require 8–64 printable ASCII characters without spaces and reject compromised passwords ([TADR-0002](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0002-password-validation.md)).
-- Sign-in, registration, password-reset mail, and email changes are rate-limited (`app/Providers/FortifyServiceProvider.php`, `routes/settings.php`).
+- Sign-in (per IP+account attempts per minute including successes, and per-account failed attempts per hour), passkeys, verification mail resends, password confirmation (dedicated `confirm-password` limiter), registration, password resets, and email changes are rate-limited (`app/Providers/FortifyServiceProvider.php`, `routes/settings.php`). `RouteProtectionTest` verifies that every state-changing route passes through authentication/guest checks (`auth` / `guest`) or rate limiting.
 
 ### Enabling Google sign-in
 
@@ -75,30 +75,30 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 - 403, 404, and 429 render inside the Inertia app layout; full-page 500 and 503 (maintenance) render as standalone Blade views with no frontend dependency.
 - Logs are plain-text daily files (`storage/logs/laravel-<date>.log`). Web requests carry a `request_id` exposed in the `X-Request-Id` response header and on the 500 page for fast `grep` correlation.
 - Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` sends 500 errors and rate-limit bursts to Discord in `production` and `develop` (deduplicated per route, omitting exception messages).
-- See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md) for what to log and what never to log.
+- See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md) for what to log and what never to log. Common violations in explicit `Log::*()` calls—non-English or dynamic messages, non-fixed context keys, sensitive key/property names (passwords, tokens, emails, etc.), objects, and `$e->getMessage()`—are caught during Inner Loop static analysis by the custom PHPStan rule `LogContextRule` (it does not trace variable origins and unhandled exceptions still retain their messages in server logs, so manual review against the logging guidelines remains necessary; [[Testing and Quality|Testing-and-Quality]]).
 
 ## Shared-hosting design constraints
 
-To run reliably on XServer without resident processes:
+To run reliably on XServer without resident processes, Harnavel relies on the hosting assumptions below. Key behavioral constraints—such as banning async queued jobs (`ShouldQueue`) and requiring minute-zero schedules—are enforced mechanically by automated tests, while configuration choices (disabling SSR, keeping sessions and cache on MariaDB, and bounding request work) are maintained as design assumptions:
 
-- The queue driver is `sync`, and sessions and cache use MariaDB. Async queued jobs (`ShouldQueue`) are not used and are blocked by an architecture test.
-- SSR is not used.
+- The queue driver is `sync`, and sessions and cache use MariaDB. Async queued jobs (`ShouldQueue`) are not used and are blocked by `ArchTest`.
+- SSR is explicitly disabled (`config/inertia.php`).
 - Slow work must either stay brief within the request or run as a scheduled task.
-- `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero** ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
+- `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero**, verified automatically by `tests/Feature/Console/ScheduleTest.php` ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
 
 ## Code layout
 
-Layer responsibilities and dependency rules are documented in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md) and enforced by architecture tests.
+Layer responsibilities and dependency rules are documented in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md) and enforced mechanically by architecture tests (`ArchTest`, `BindingCompletenessTest`) and the custom PHPStan rule `RepositoryOwnedModelRule`.
 
 | Location | Role |
 | --- | --- |
 | `app/Actions` | Fortify and passkey flows |
 | `app/Services` | Logic spanning multiple models or external services |
-| `app/Repositories/<Model>` | Model persistence (models with a repository are accessed only via their Contract) |
+| `app/Repositories/<Model>` | Model persistence (models with a repository are accessed only via their Contract; direct access is rejected by `RepositoryOwnedModelRule`) |
 | `app/ViewModels` | Inertia page props and SEO metadata |
 | `app/Params` | HTTP-independent input normalization (`final readonly`) |
 | `resources/js/pages` | Inertia page components (React) |
-| `resources/js/components/ui` | UI components from shadcn/ui |
+| `resources/js/components/ui` | UI components from shadcn/ui (with Japanese accessible labels, including customizable `closeLabel` on dialogs/sheets) |
 | `resources/js/routes`, `actions` | Typed Wayfinder route helpers (avoid hard-coded URLs) |
 | `lang/ja` | Server-side copy (frontend copy in `resources/js` stays inline in components) |
 

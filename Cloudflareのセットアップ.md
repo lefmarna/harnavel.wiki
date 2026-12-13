@@ -12,7 +12,7 @@ XServer の共有ホスティングは常駐プロセスやネットワーク層
 
 - **Cloudflare Free の範囲で得られる保護と配信**: DNS・静的ファイルの CDN キャッシュ・DDoS 保護・Free Managed Ruleset（WAF）・Zero Trust Access を追加費用なしで利用できます。
 - **オリジン保護とユーザー認証の分離**: 「自ゾーンを経由した通信だけを受け付ける（オリジン保護）」と「Develop を閲覧できる人を絞る（Cloudflare Access）」を分離することで、共有ホスティングのまま Basic 認証に頼らず Develop と Production を分離運用できます。
-- **事前検証付きの自動デプロイ**: GitHub Actions の `delivery` が、Cloudflare 経由の経路・Access リダイレクト・オリジン保護を検証してからリリースを置き換えます。
+- **事前検証付きの自動デプロイ（外ループの安全ゲート）**: GitHub Actions の `delivery` が、Cloudflare 経由の経路・Access リダイレクト・オリジン保護をリリース置換前に自動検証し、事前検証で検出した設定不備があれば稼働サイトを壊さずに停止します（検証対象外や例外は [[デプロイと運用]] を参照）。
 
 | 環境 | Cloudflare Proxy | オリジン保護 | Cloudflare Access |
 | --- | --- | --- | --- |

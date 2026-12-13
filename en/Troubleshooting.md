@@ -1,6 +1,6 @@
 [[日本語|トラブルシューティング]] | **English**
 
-This page lists common errors and fixes across the local development environment, frontend, tests, deployments, Cloudflare / Access, and SSL.
+This page lists common errors and fixes across the local development environment, frontend, tests, AI harness, deployments, Cloudflare / Access, and SSL.
 
 > Local development scripts emit messages in Japanese; each heading quotes the exact message with its English meaning.
 
@@ -56,7 +56,7 @@ Regenerate with `mise run wayfinder` (`pnpm dev` regenerates automatically while
 
 The CSP blocks scripts without a nonce. Add `nonce="{{ Vite::cspNonce() }}"` ([[Features and Customization|Features-and-Customization]]).
 
-## Tests and commits
+## Tests, harness, and commits
 
 ### Commit fails on PHP checks
 
@@ -65,6 +65,21 @@ Pre-commit hooks run inside the `app` container. Start containers with `mise run
 ### Commit runs no hooks
 
 Hooks are not configured in this checkout. Run `mise run setup` (or `pnpm install`).
+
+### Custom PHPStan rule failures (`app.logContext` / `app.repositoryOwnedModel`)
+
+Larastan enforces Harnavel's logging and module boundaries statically ([[Testing and Quality|Testing-and-Quality]]):
+
+- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the first argument to `Log::*()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`—log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
+- **`app.repositoryOwnedModel` (repository boundary)**: Any model with a `<Model>RepositoryContract` (such as `User`) must be read and written through that Contract outside `App\Models`, `App\Repositories`, `Database`, `Tests`, and migrations ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)).
+
+### The AI agent's end-of-turn hook stops with unresolved failures
+
+To avoid infinite loops on unfixable issues, `scripts/hooks/stop-verify.mjs` blocks up to 3 consecutive verification failures and deletes the counter on the 4th attempt to permit stopping (reporting remaining failures via `systemMessage` for Claude Code and Codex, or returning empty JSON `{}` for Antigravity; the next stop request in the same session starts counting from 1 again). Inspect the failures from the preceding block or notice (Pint, Larastan, Oxlint, type checks, unit tests, affected Pest `--tia`, etc.) and resolve them. If PHP files changed while the `app` container is stopped, the hook blocks once to remind you to run `mise run up`.
+
+### `Another DB-backed Pest process is already running.`
+
+Another Pest process inside the same worktree holds the database lock (`scripts/run-pest-locked.sh`). Wait for it to finish and retry. If `stop-verify.mjs` hits this lock (exit code 75), it skips only the affected-test step; run `mise run test` afterward to confirm.
 
 ### E2E fails intermittently
 

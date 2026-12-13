@@ -1,17 +1,17 @@
 [[日本語|開発環境とコマンド]] | **English**
 
-This page explains Harnavel's isolated worktree architecture, parallel development with Orca, the unified Docker + `mise` command interface, and pre-commit hooks.
+This page explains the execution foundation of Harnavel's **Inner Loop**: isolated worktrees, parallel development with Orca, the unified Docker + `mise` command interface, and pre-commit hooks.
 
 ## Environment design
 
-Each application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while isolating Nginx, PHP, and databases per worktree.
+When AI agents and humans work on multiple tasks concurrently, colliding containers, databases, and ports break the fast feedback loop. Each Harnavel application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while completely isolating Nginx, PHP, and databases per worktree.
 
 ![Local Development Environment Architecture](images/local-dev-environment-en.png)
 
 This layout keeps memory overhead low while letting multiple tasks and AI agents run in parallel without colliding.
 
-- **Isolated databases and accounts**: Development, Pest, and E2E each get separate databases and restricted accounts, so test runs never overwrite development data.
-- **Consistent host toolchain**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host. Every derived app uses the exact same commands.
+- **Isolated databases, accounts, and test locking**: Development, Pest, and E2E each get separate databases and restricted accounts, so test runs never overwrite development data. Inside a worktree, `scripts/run-pest-locked.sh` serializes DB-backed Pest processes so manual runs and agent verification hooks never race.
+- **Consistent host toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. `mise.toml` also forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`, `GEMINI_CLI`) into the container so `laravel/pao` automatically compacts Pest and Larastan output for AI agents.
 - **Accepted trade-offs**: Mail from all worktrees lands in the shared Mailpit, and browsers do not isolate cookies by port, so each worktree needs its own browser profile. See [TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md) for the full rationale.
 
 ## Port allocation
@@ -103,14 +103,14 @@ Run other Artisan commands via `docker compose exec app php artisan …`.
 
 Never run two Vite servers in the same worktree (stopping one deletes `public/hot` and breaks the other). If pages look broken after stopping Vite, run `mise run assets`.
 
-## Pre-commit hooks
+## Pre-commit hooks (Inner Loop gate)
 
-`pnpm install` (included in `mise run setup`) configures Vite+ Git hooks that run on every commit:
+`pnpm install` (included in `mise run setup`) configures Vite+ Git hooks (`.vite-hooks/pre-commit`) that run on every commit:
 
-1. **Staged-file fixes and formatting**: Wayfinder regeneration and Pint for PHP; Oxlint and Oxfmt for JS / TS / CSS / Markdown and config files.
-2. **Whole-project checks (`pnpm check:hooks`)**: Lint, type check, frontend unit tests, doc link check, and Larastan (PHPStan).
+1. **Staged-file fixes and formatting**: Wayfinder regeneration and Pint (`--format=agent`) for PHP; Oxlint and Oxfmt for JS / TS / CSS / Markdown and config files.
+2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), frontend and script unit tests (`test:unit`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks remain read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
 
-PHP checks execute inside the `app` container, so keep containers running when committing. Hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
+PHP checks execute inside the `app` container, so keep containers running when committing. Although `core.hooksPath` is shared across worktrees, hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
 
 ## Further reading
 

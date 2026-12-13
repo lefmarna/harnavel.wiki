@@ -1,6 +1,6 @@
 [[日本語|デプロイと運用]] | **English**
 
-This page covers XServer initial preparation, GitHub Secrets setup, the standard first-push and deployment flow, and day-to-day operations (error investigation, SSL monitoring and recovery, secret rotation, and dependency updates).
+This page covers the delivery and observability half of Harnavel's **Outer Loop**: XServer initial preparation, GitHub Secrets setup, the standard first-push and deployment flow, and day-to-day operations (error investigation, SSL monitoring and recovery, secret rotation, and automated dependency and vulnerability maintenance).
 
 Prerequisite: steps 1–10 of [[Cloudflare Setup|Cloudflare-Setup]] are complete. The `delivery` GitHub Actions workflow validates Cloudflare routing and origin protection before replacing live files, so it stops without Cloudflare configured (it does not run in the template repository itself).
 
@@ -65,7 +65,7 @@ Because `delivery` excludes `.env` and `.user.ini` and never creates them, compl
 
 #### Safe Composer PHAR download, placement, and version check
 
-`delivery` verifies the presence and exact version of `~/opt/bin/composer-2.10.3` (matching `delivery.yml`) without installing it. Over SSH, verify the official installer's SHA-384 signature before installing ([Composer Download](https://getcomposer.org/download/)):
+`delivery` verifies the presence and exact version of `~/opt/bin/composer-2.11.4` (matching `.github/workflows/delivery.yml`) without installing it. Over SSH, verify the official installer's SHA-384 signature before installing ([Composer Download](https://getcomposer.org/download/)):
 
 ```bash
 mkdir -p ~/opt/bin
@@ -73,12 +73,12 @@ mkdir -p ~/opt/bin
 expected=$(curl -fsSL https://composer.github.io/installer.sig)
 actual=$(/usr/bin/php8.5 -r "echo hash_file('sha384', 'composer-setup.php');")
 [ "$expected" = "$actual" ] || { echo "Installer checksum mismatch" >&2; rm -f composer-setup.php; exit 1; }
-/usr/bin/php8.5 composer-setup.php --install-dir="$HOME/opt/bin" --filename=composer-2.10.3 --version=2.10.3
+/usr/bin/php8.5 composer-setup.php --install-dir="$HOME/opt/bin" --filename=composer-2.11.4 --version=2.11.4
 rm -f composer-setup.php
-/usr/bin/php8.5 ~/opt/bin/composer-2.10.3 --version --no-ansi
+/usr/bin/php8.5 ~/opt/bin/composer-2.11.4 --version --no-ansi
 ```
 
-Expected: `Composer version 2.10.3 …`.
+Expected: `Composer version 2.11.4 …`.
 
 #### MariaDB database, user, and privileges
 
@@ -155,7 +155,7 @@ Also configure these repository settings:
 
 - Enable **Dependency graph** and **Dependabot alerts**, and leave **Dependabot security updates** disabled (vulnerability fixes are handled by the `security` workflow).
 - Install [Mend Renovate](https://github.com/apps/renovate).
-- **Do not enable** "Automatically delete head branches" (merging a release PR would delete `develop`).
+- **Do not enable** "Automatically delete head branches" (merging a release PR would delete `develop`; the bundled `branch-cleanup` workflow safely removes merged feature branches instead).
 
 ### 5. First push and deployment
 
@@ -242,8 +242,8 @@ XServer shares cron memos across the account, so prefix each memo with app and e
 ### Error detection and investigation
 
 - With `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` set, 500 errors and rate-limit bursts alert Discord (request ID, exception class, and location only—never exception messages).
-- Application logs live in `storage/logs/laravel-<date>.log` and can be correlated with `grep` using the request ID. App logs record real visitor IPs; XServer's access log records Cloudflare edge IPs (expected).
-- Ask an agent to run `runtime-investigate` for read-only inspection of the live release, `/up`, XServer logs, and cron (requires an XServer read-only API key and `xserver` CLI; [TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)).
+- Application logs live in `storage/logs/laravel-<date>.log` and can be correlated with `grep` using the request ID (the custom Inner Loop PHPStan rule `LogContextRule` helps catch common sensitive key/property names and `$e->getMessage()` in explicit `Log::*()` calls, though it does not trace variable origins and unhandled exceptions still retain their messages in server logs—check against the logging guidelines and review excerpts before sharing externally). App logs record real visitor IPs; XServer's access log records Cloudflare edge IPs (expected).
+- Ask an agent to run `runtime-investigate` for read-only inspection of the live release, `/up`, XServer logs, and cron (requires an XServer read-only API key and `xserver` CLI; safely identifies the live commit and correlates logs without SSH access. [TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)).
 
 ### SSL certificate expiry and auto-renewal
 

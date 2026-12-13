@@ -1,6 +1,6 @@
 [[日本語|はじめに]] | **English**
 
-This page walks through running the Harnavel template locally, then creating a derived app up to its initial local commit.
+This page walks through running the Harnavel template locally, then initializing a derived app's **Inner Loop** (local dev and verification environment) and **Harness** up to its initial local commit.
 
 ## Prerequisites
 
@@ -13,6 +13,8 @@ This page walks through running the Harnavel template locally, then creating a d
 
 You do not need PHP or Composer on the host; they run inside the `app` container. `mise` installs the pinned Node and pnpm versions from `mise.toml`. The included shell scripts assume macOS or Linux.
 
+If you develop with AI agents and grow `GLOSSARY.md` and `docs/adr/` through design interviews, Harnavel also assumes [mattpocock/skills](https://github.com/mattpocock/skills) (such as `grill-with-docs`) is installed in your local agent environment. See [[Working with AI Agents|Working-with-AI-Agents]] for per-agent installation steps.
+
 ## 1. Run the template locally
 
 Start by running the template itself to inspect the development environment and bundled features.
@@ -24,9 +26,9 @@ mise trust        # if mise asks to trust the config file
 mise run setup
 ```
 
-`mise run setup` takes a few minutes on the first run (including image build) and automates:
+`mise run setup` takes a few minutes on the first run (including image build) and automates the Inner Loop foundation through pre-commit hooks:
 
-1. Installing Node, pnpm, and frontend dependencies
+1. Installing Node, pnpm, and frontend dependencies, plus wiring Vite+ pre-commit hooks
 2. Generating `.env` with this checkout's ports, database name, and database user
 3. Building the `app` container and starting shared infrastructure (MariaDB / Mailpit) plus this checkout's Nginx and PHP
 4. Running `composer install` and generating `APP_KEY`
@@ -104,7 +106,7 @@ The skill initializes these files for your derived app (you can also edit the sa
 Also clean up template-only files ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)):
 
 - Delete `README.en.md` (the template's English introduction).
-- For a private app, delete `LICENSE` and `.github/SECURITY.md`, and set `license` in `composer.json` to `proprietary`. Keep `THIRD_PARTY_NOTICES.md`.
+- Delete `LICENSE` and `.github/SECURITY.md` and set `license` in `composer.json` to `proprietary` so the derived app does not accidentally inherit Harnavel's MIT license or security reporting channel (if publishing the app as open source, add your own license explicitly). Keep `THIRD_PARTY_NOTICES.md`.
 
 ### 2-3. Set up the environment and commit locally
 
@@ -114,7 +116,7 @@ pnpm lint:docs
 git add -A && git commit -m "Initialize the app"
 ```
 
-The pre-commit hook runs PHP static analysis inside the `app` container, so keep containers running when committing.
+The pre-commit hook runs PHP static analysis (Larastan) and formatting inside the `app` container, so keep containers running when committing. Once this initial commit is in place, every subsequent worktree only needs `mise run setup` to inherit the same Inner Loop and harness.
 
 > **Do not run `git push` yet.**
 > In a derived app, pushing to `main` or `develop` automatically triggers `.github/workflows/delivery.yml`. Pushing before Cloudflare, XServer, GitHub Secrets, domain replacement, and `public/opengraph-image.jpg` are ready causes the first deployment to fail. Perform the first push only after completing [[Cloudflare Setup|Cloudflare-Setup]] and the preparation steps in [[Deployment and Operations|Deployment-and-Operations]].

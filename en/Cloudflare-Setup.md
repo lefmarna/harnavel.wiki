@@ -14,7 +14,7 @@ XServer shared hosting cannot run resident processes or network-level access con
 
 - **Security and CDN delivery on Cloudflare Free**: DNS, static-asset caching, DDoS protection, the Free Managed Ruleset (WAF), and Zero Trust Access at no additional Cloudflare cost.
 - **Separation of origin protection and user authentication**: Proving traffic came through your Cloudflare zone (origin protection) stays separate from restricting human access to Develop (Cloudflare Access), allowing clean Develop / Production isolation without Basic auth.
-- **Pre-flight verified deployments**: GitHub Actions (`delivery`) validates Cloudflare routing, Access redirects, and origin protection before replacing live files.
+- **Pre-flight verified deployments (Outer Loop safety gate)**: GitHub Actions (`delivery`) validates Cloudflare routing, Access redirects, and origin protection before replacing live files, stopping without touching production if the pre-check detects a problem (see [[Deployment and Operations|Deployment-and-Operations]] for exceptions and settings not checked automatically).
 
 | Environment | Cloudflare proxy | Origin protection | Cloudflare Access |
 | --- | --- | --- | --- |

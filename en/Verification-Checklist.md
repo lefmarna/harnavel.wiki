@@ -1,6 +1,6 @@
 [[日本語|動作確認チェックリスト]] | **English**
 
-Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended—after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
+Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended—covering settings the **Outer Loop** `delivery` workflow cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
 
 If any item fails, check the referenced setup step or diagnose it in [[Troubleshooting]].
 
