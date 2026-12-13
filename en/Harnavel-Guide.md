@@ -36,4 +36,4 @@ Canonical design rationale and operational facts live in [`AGENTS.md`](https://g
 
 ---
 
-[[Architecture and Design|Architecture-and-Design]] → · [[Getting Started|Getting-Started]] →
+[[Architecture and Design|Architecture-and-Design]] →
