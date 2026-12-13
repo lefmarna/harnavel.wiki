@@ -1,6 +1,6 @@
 [[日本語|テンプレート更新の取り込み]] | **English**
 
-This page explains how Harnavel operates as a continuously evolving **Software Factory** (Inner Loop, Outer Loop, and AI-agent harness)—separating template-owned and app-owned responsibilities so improvements flow cleanly in both directions.
+This page explains how Harnavel separates template-owned and app-owned responsibilities so upgrades and reusable improvements flow cleanly in both directions (see [[Architecture and Design|Architecture-and-Design]] for the overall model).
 
 ## Continuous improvement loop
 
@@ -43,7 +43,7 @@ Key details handled by the skill:
 
 - **`README.md`**: Derived apps use a scaffold where only the bodies of `app:overview`, `app:development`, and `app:notices` are app-owned; text outside those markers tracks the scaffold, and `README.en.md` is deleted.
 - **Dependencies**: Shared version constraints come from the template, while lockfiles remain app-owned; template lockfiles are never copied verbatim.
-- **Calibration points**: Places where shared tests reference app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `tests/Pest.php`, `tests/Feature/SeoMetaContractTest.php`, etc.) keep the app's values.
+- **Calibration points**: Places where shared tests reference app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `EXCLUDED_PAGES` in `e2e/page-coverage.ts`, `tests/Pest.php`, `tests/Feature/SeoMetaContractTest.php`, etc.) keep the app's values.
 - **UI-bound E2E tests**: Shared E2E specs tied to screen layout (such as `e2e/tests/accessible-names-*.spec.ts`) are retained for **UI rendered before the pull or newly added by the merge**, then kept (adjusting wording if needed), adapted, or removed to match the derived app—so any regression that drops existing UI still fails its test instead of being skipped.
 - **Migrations**: If the template squashes migrations, apps with an existing production database retain already-applied migrations.
 - **Bundled skills**: Both `.agents/skills/` and `.claude/skills/` stay byte-identical to the template (whitespace-only drift is detected and restored).

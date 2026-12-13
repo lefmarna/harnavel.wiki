@@ -1,6 +1,6 @@
 [[日本語|動作確認チェックリスト]] | **English**
 
-Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended—covering settings the **Outer Loop** `delivery` workflow cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
+Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended—covering settings `delivery` cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
 
 If any item fails, check the referenced setup step or diagnose it in [[Troubleshooting]].
 
@@ -180,7 +180,7 @@ Under **Zero Trust > Access controls > Applications**, confirm each Access-prote
 
 Verify the auto-renewal path for XServer free SSL using a temporary probe file across every host listed in the origin certificate from 1-4 (`example.com` and `www.example.com` for Production; `dev.example.com` for Develop).
 
-This verifies path reachability only; judge actual renewal results in "SSL certificate expiry and auto-renewal" under [[Deployment and Operations|Deployment-and-Operations]].
+This verifies path reachability only; judge actual renewal results in "SSL certificate monitoring and DNS-validation recovery" under [[Deployment and Operations|Deployment-and-Operations]].
 
 ### 3-1. Create the probe file
 

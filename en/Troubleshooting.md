@@ -85,6 +85,18 @@ Another Pest process inside the same worktree holds the database lock (`scripts/
 
 Check that no two Playwright runs overlap inside the same worktree (they share the E2E database). Install browsers once via `pnpm playwright:install`.
 
+### E2E fails reporting unvisited Inertia pages
+
+Full-run screen coverage (`e2e/page-coverage-reporter.ts`) detected one or more files under `resources/js/pages/**/*.tsx` that were never rendered in E2E ([[Testing and Quality|Testing-and-Quality]]):
+
+- For a new Inertia page, add an E2E test that navigates to it.
+- For a helper component placed under `resources/js/pages`, prefix the filename or subdirectory with `_`.
+- For a page that cannot reasonably be reached in E2E, register it with a rationale in `EXCLUDED_PAGES` in `e2e/page-coverage.ts`.
+
+### E2E fails on CSP violations (`securitypolicyviolation`) or `pageerror`
+
+`e2e/support/fixtures.ts` automatically fails every E2E test on uncaught JavaScript errors or CSP violations (including under local debug mode's `Report-Only`). Verify custom `<script>` tags include `nonce="{{ Vite::cspNonce() }}"` and check external resource policies ([[Features and Customization|Features-and-Customization]]).
+
 ### Mutation testing passes with zero mutants
 
 Tests in the file declaring `mutates()` never execute the target class. Recheck mutant counts after replacing a page or flow a declaration relied on.
@@ -121,7 +133,7 @@ The server lacks `/usr/bin/php8.5` or the Composer PHAR version specified in `de
 | --- | --- |
 | `XSERVER_HOST does not serve <host>'s app from DEPLOY_DIRECTORY …` | Check `HEALTHCHECK_URL`, `DEPLOY_DIRECTORY`, `XSERVER_HOST`, and origin certificate validity for the host (checklist 1-4) |
 | `https://<host><path> answered an anonymous request without redirecting to Cloudflare Access.` | See "Anonymous requests are not redirected to Access's sign-in" below |
-| `Cloudflare sent the secret to the origin over plain HTTP; set the SSL/TLS mode to Full (strict) and rotate the secret.` | Encryption mode is Flexible or lowered by a rule. Restore Full (strict) and rotate the exposed secret per "When a secret leaks" in [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
+| `Cloudflare sent the secret to the origin over plain HTTP; set the SSL/TLS mode to Full (strict) and rotate the secret.` | Encryption mode is Flexible or lowered by a rule. Restore Full (strict) and close/rotate the exposed secret per "Managing Access service tokens, proxy secrets, and emergency closure" in [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
 | `Cloudflare did not serve the check file at https://<host>/…/gated.jpg (status N) …` | `403`: Transform Rule (expression, secret mismatch, disabled) or Access token. `302` / `401`: Service Token ("The service token is not accepted"). `525` / `526`: origin certificate. No response / `5xx`: verify DNS is Proxied to XServer's IP |
 | `Cloudflare may answer https://<host>/up itself …` | Cloudflare answered before the origin. Fix missing Service Auth policy, disable Bot Fight Mode / WAF challenges, or remove Cache Rules / Workers matching `/up` |
 | `The origin answered N to a direct request without the secret instead of 403 …` | `200` indicates X Accelerator or server cache is ON (disable server cache first), or a top-level `Require` in `.htaccess` joined the secret check with OR (move conditions inside `RequireAll`) |
@@ -160,7 +172,7 @@ All fixes below **keep web records Proxied and Full (strict) enabled**. Never sw
 ### Requests through Cloudflare get 403
 
 - **Blocked by Cloudflare**: Check the Events tab in **Security > Analytics** for WAF or Bot Fight Mode blocks ("The WAF blocks legitimate traffic").
-- **Origin secret mismatch**: Verify the Transform Rule includes the host, is enabled, matches GitHub's `CLOUDFLARE_PROXY_SECRET`, and has been deployed. If unsure, realign both via "Rotating the proxy secret" in [[Deployment and Operations|Deployment-and-Operations]].
+- **Origin secret mismatch**: Verify the Transform Rule includes the host, is enabled, matches GitHub's `CLOUDFLARE_PROXY_SECRET`, and has been deployed. If unsure, realign both via "Managing Access service tokens, proxy secrets, and emergency closure" in [[Deployment and Operations|Deployment-and-Operations]].
 - **Unlisted host**: Check that `.htaccess` and `.htaccess.develop` use your actual domain.
 - **XServer controls**: Check XServer's 「WAF設定」 and 「アクセス制限」.
 - `403` for dotfiles like `.env` is expected.
@@ -188,7 +200,7 @@ All fixes below **keep web records Proxied and Full (strict) enabled**. Never sw
 
 ### The service token is not accepted
 
-- Confirm the token is neither expired nor disabled (see "Access service token expiry" in [[Deployment and Operations|Deployment-and-Operations]]).
+- Confirm the token is neither expired nor disabled (see "Managing Access service tokens, proxy secrets, and emergency closure" in [[Deployment and Operations|Deployment-and-Operations]]).
 - Confirm GitHub's `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` match the environment's token.
 - Confirm the Access application attaches a Service Auth policy including that token.
 
@@ -232,7 +244,7 @@ All SSL fixes keep Proxied records and Full (strict) in place.
 Cloudflare returns `526` (invalid certificate) or `525` (TLS handshake failure) when it cannot validate XServer's origin certificate:
 
 - Check expiry and covered hosts via [[Verification Checklist|Verification-Checklist]] 1-4.
-- **Expired**: follow "Reissuing the SSL certificate with DNS validation" in [[Deployment and Operations|Deployment-and-Operations]].
+- **Expired**: follow "SSL certificate monitoring and DNS-validation recovery" in [[Deployment and Operations|Deployment-and-Operations]].
 - **Missing or uncovered host**: turn the domain or subdomain ON in XServer's 「SSL設定」 (step 6 of [[Cloudflare Setup|Cloudflare-Setup]]), and verify it was added to XServer.
 - Second-level subdomains like `a.dev.example.com` are outside Universal SSL; use first-level subdomains.
 
@@ -267,7 +279,7 @@ When XServer emails a renewal failure or expiry has not updated after the renewa
 1. Check the ACME path on every host covered by the certificate with section 3 of the [[Verification Checklist|Verification-Checklist]], fixing any `NG` via "The ACME challenge path does not work" above.
 2. Confirm XServer's 「アクセス制限」 and 「サイト転送設定」 are unused.
 3. Try manual renewal via 「更新」 in XServer's 「SSL設定」 (no 「更新」 button means renewal already succeeded).
-4. If manual renewal fails or the certificate expired, follow "Reissuing the SSL certificate with DNS validation" in [[Deployment and Operations|Deployment-and-Operations]] without waiting for expiry.
+4. If manual renewal fails or the certificate expired, follow "SSL certificate monitoring and DNS-validation recovery" in [[Deployment and Operations|Deployment-and-Operations]] without waiting for expiry.
 
 XServer does not guarantee auto-renewal behind Cloudflare's proxy; resolve or reissue via DNS validation without disabling Proxy or Full (strict).
 

@@ -1,18 +1,16 @@
 [[日本語|開発環境とコマンド]] | **English**
 
-This page explains the execution foundation of Harnavel's **Inner Loop**: isolated worktrees, parallel development with Orca, the unified Docker + `mise` command interface, and pre-commit hooks.
+This page explains Harnavel's local development environment: per-worktree isolation, parallel development with Orca or `git worktree`, port allocation, everyday commands, and pre-commit hooks.
 
 ## Environment design
 
-When AI agents and humans work on multiple tasks concurrently, colliding containers, databases, and ports break the fast feedback loop. Each Harnavel application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while completely isolating Nginx, PHP, and databases per worktree.
+When AI agents and humans work on multiple tasks concurrently, colliding containers, databases, and ports break the feedback loop. Each Harnavel application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while completely isolating Nginx, PHP, and databases per worktree.
 
 ![Local Development Environment Architecture](images/local-dev-environment-en.png)
 
-This layout keeps memory overhead low while letting multiple tasks and AI agents run in parallel without colliding.
-
-- **Isolated databases, accounts, and test locking**: Development, Pest, and E2E each get separate databases and restricted accounts, so test runs never overwrite development data. Inside a worktree, `scripts/run-pest-locked.sh` serializes DB-backed Pest processes so manual runs and agent verification hooks never race.
-- **Consistent host toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. `mise.toml` also forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`, `GEMINI_CLI`) into the container so `laravel/pao` automatically compacts Pest and Larastan output for AI agents.
-- **Accepted trade-offs**: Mail from all worktrees lands in the shared Mailpit, and browsers do not isolate cookies by port, so each worktree needs its own browser profile. See [TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md) for the full rationale.
+- **Isolated databases, accounts, and test locking**: Development, Pest, and E2E each get separate databases and restricted accounts so test runs never overwrite development data. Inside a worktree, `scripts/run-pest-locked.sh` serializes DB-backed Pest processes so manual runs and agent verification hooks never race.
+- **Unified toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. `mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`, `GEMINI_CLI`) into the container so `laravel/pao` automatically compacts Pest and Larastan output for AI agents.
+- **Accepted trade-offs**: Mail from all worktrees lands in the shared Mailpit, and browsers do not isolate cookies by port, so use a separate browser profile per worktree ([TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md)).
 
 ## Port allocation
 
@@ -27,7 +25,7 @@ Each application reserves a 100-port block starting at `DEV_PORT_BASE` in `.env.
 | base + 5 | Primary checkout E2E server |
 | base + 10n + 0 / 1 / 5 | Web / Vite / E2E for the nth extra worktree (n = 1–9) |
 
-Up to nine extra worktrees can exist concurrently. Run `mise run dev:info` to inspect the current worktree's URLs and database names.
+Up to nine extra worktrees can run concurrently. Run `mise run dev:info` to inspect the current worktree's URLs and database names.
 
 ## Developing in parallel with worktrees
 
@@ -37,7 +35,7 @@ Create one branch and one worktree per task and merge via pull request. Branch f
 
 1. Register the primary checkout in Orca.
 2. Create a worktree per task. The bundled `orca.yaml` runs `mise run setup` automatically and waits for completion before starting the AI agent.
-3. Archiving a worktree automatically runs `mise run worktree:remove`, deleting its containers, databases, database accounts, and port slot. Save any data you need first.
+3. Archiving a worktree automatically runs `mise run worktree:remove`, deleting its containers, databases, database accounts, and port slot (save any data you need first).
 
 Orca reads `orca.yaml` from the new checkout, so commit changes to it before creating a worktree.
 
@@ -56,7 +54,7 @@ cd ../my-app && git worktree remove ../my-app-feature
 
 ### Operational constraints
 
-- **Never move or delete the primary checkout**: It holds the shared database data directory and registered environment path.
+- **Never move or delete the primary checkout**: It owns the shared database data directory and registered environment path.
 - **Do not share generated or per-worktree paths**: `.env`, `storage`, `vendor`, `node_modules`, `bootstrap/cache`, and `public/build` must be real per-worktree files/directories. Setup refuses symlinks, so keep them out of Orca's Shared Paths too.
 - **Keep `DB_URL` empty**: Setting it overrides the worktree's database configuration.
 - **Use one browser profile per worktree**: Prevents sign-in cookies from colliding across ports.
@@ -103,14 +101,14 @@ Run other Artisan commands via `docker compose exec app php artisan …`.
 
 Never run two Vite servers in the same worktree (stopping one deletes `public/hot` and breaks the other). If pages look broken after stopping Vite, run `mise run assets`.
 
-## Pre-commit hooks (Inner Loop gate)
+## Pre-commit hooks
 
 `pnpm install` (included in `mise run setup`) configures Vite+ Git hooks (`.vite-hooks/pre-commit`) that run on every commit:
 
 1. **Staged-file fixes and formatting**: Wayfinder regeneration and Pint (`--format=agent`) for PHP; Oxlint and Oxfmt for JS / TS / CSS / Markdown and config files.
-2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), frontend and script unit tests (`test:unit`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks remain read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
+2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), unit tests (`test:unit` / `vp test`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks stay read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
 
-PHP checks execute inside the `app` container, so keep containers running when committing. Although `core.hooksPath` is shared across worktrees, hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
+PHP checks run inside the `app` container, so keep containers running when committing. Although `core.hooksPath` is shared across worktrees, hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
 
 ## Further reading
 

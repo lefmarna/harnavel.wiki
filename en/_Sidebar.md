@@ -1,7 +1,10 @@
 **[[Harnavel Guide|Harnavel-Guide]]**
 
-**Development**
+**Overview & Onboarding**
+- [[Architecture and Design|Architecture-and-Design]]
 - [[Getting Started|Getting-Started]]
+
+**Development & Quality**
 - [[Development Environment|Development-Environment]]
 - [[Features and Customization|Features-and-Customization]]
 - [[Working with AI Agents|Working-with-AI-Agents]]

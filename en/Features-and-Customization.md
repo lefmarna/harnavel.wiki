@@ -1,29 +1,30 @@
 [[日本語|同梱機能とカスタマイズ]] | **English**
 
-This page summarizes what Harnavel ships out of the box, its shared-hosting design constraints, and what a derived app replaces or implements itself. Because authentication, security headers, SEO, and error reporting already work, you can focus on domain features and UI specific to your app.
+This page summarizes what Harnavel ships out of the box, its application-layer security baseline, shared-hosting design constraints, and what a derived app replaces or implements itself. (For the full multi-layer security picture including Cloudflare and CI/CD, see [[Architecture and Design|Architecture-and-Design]].)
 
 ## What ships vs. what your app owns
 
-- **Ready to use out of the box**: Authentication flows (including email verification, passkeys, and Google sign-in), account settings pages, session revocation against account takeover, CSP and baseline security headers, server-side SEO metadata, error pages, daily request-correlated logs, Discord error alerts, and daily cleanup.
-- **Replaced or implemented by the derived app**: Domain models, screens, and copy; branding assets (logo, icons, Open Graph image); domain configuration; localization if needed (bundled UI copy is Japanese; [TADR-0011](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0011-copy-management-without-internationalization.md)); and app-specific extensions such as custom scheduled jobs, relaxed CSP rules (for external forms or iframes), or API token revocation if you issue API tokens.
+- **Ready to use out of the box**: Authentication flows (email verification, passkeys, Google sign-in), account settings pages, account takeover defenses and encrypted Inertia browser history, baseline security headers, boot and runtime safety guards, server-side SEO metadata, error pages, daily request-correlated logs, Discord alerts, and daily cleanup.
+- **Replaced or implemented by the derived app**: Domain models, screens, and copy; branding assets (logo, icons, Open Graph image); domain configuration; localization if needed (bundled UI copy is Japanese; [TADR-0011](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0011-copy-management-without-internationalization.md)); and app-specific extensions such as custom scheduled tasks, relaxed CSP rules (external forms or iframes), or API token revocation if you issue API tokens.
 
 ## Authentication and account settings
 
-Built on Laravel Fortify with common modern sign-in methods and account management flows.
+Built on Laravel Fortify with modern sign-in options and account management flows.
 
 | Feature | Details |
 | --- | --- |
 | Registration, sign-in, sign-out | Every sign-in is remembered |
-| Password reset | Via a signed email link |
-| Email verification | Only verified accounts can open the dashboard |
-| Passkeys (WebAuthn) | Built on Fortify's passkey support and `@laravel/passkeys` alongside passwords and Google; adding one requires a verified email, and registration/deletion lock the user row to prevent races with session revocation ([TADR-0013](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0013-passkey-credentials.md), [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md)) |
+| Password reset | Via a signed email link; returns the same response for unknown addresses to prevent account enumeration |
+| Email verification | Only verified accounts can access the dashboard |
+| Passkeys (WebAuthn) | Built on Fortify passkeys and `@laravel/passkeys` alongside passwords and Google (also serves `/.well-known/passkey-endpoints`); adding one requires a verified email, and registration/deletion lock the user row to avoid races with session revocation ([TADR-0013](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0013-passkey-credentials.md), [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md)) |
 | Google sign-in and linking | The button appears only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set |
 
 - TOTP two-factor authentication is not enabled.
-- Passwords require 8–64 printable ASCII characters without spaces and reject compromised passwords ([TADR-0002](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0002-password-validation.md)).
-- Sign-in (per IP+account attempts per minute including successes, and per-account failed attempts per hour), passkeys, verification mail resends, password confirmation (dedicated `confirm-password` limiter), registration, password resets, and email changes are rate-limited (`app/Providers/FortifyServiceProvider.php`, `routes/settings.php`). `RouteProtectionTest` verifies that every state-changing route passes through authentication/guest checks (`auth` / `guest`) or rate limiting.
+- **Password policy**: Requires 8–64 printable ASCII characters without spaces and rejects compromised passwords (breach lookups fail open during third-party outages; [TADR-0002](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0002-password-validation.md)).
+- **Unverified-address squatting defense**: When the rightful owner of an unverified email proves ownership via Google link or password reset, Harnavel wipes the registrant's password, passkeys, Google link, and sessions rather than merging accounts ([TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md)).
+- **Multi-layer rate limiting**: Covers sign-in (per IP+account attempts per minute plus per-account failed attempts per hour across distributed IPs), passkeys (per credential+IP and per IP), verification resends (per minute and per hour), password confirmation (dedicated `confirm-password` limiter), registration, password reset/update, email changes, and Google callback/linking (`app/Providers/FortifyServiceProvider.php`, `routes/settings.php`). `RouteProtectionTest` verifies that every state-changing route passes through auth/guest checks or rate limiting.
 
-### Enabling Google sign-in
+### Enabling Google sign-in (optional)
 
 Create an OAuth client in Google Cloud, register `<APP_URL>/auth/google/callback` as an authorized redirect URI, and add the keys to `.env`:
 
@@ -42,24 +43,29 @@ GOOGLE_CLIENT_SECRET=...
 | Security (`/settings/security`) | Change password, add/remove passkeys, unlink Google, sign out other devices |
 | Appearance (`/settings/appearance`) | Light / dark / system |
 
-- Opening Profile or Security requires identity confirmation (password re-entry, or Google re-authentication for passwordless accounts).
+- Opening Profile or Security requires identity confirmation (password re-entry, or Google re-authentication for passwordless accounts) and rotates the session ID upon confirmation.
 - A new email address takes effect only after opening the signed link mailed to it; the previous address receives a notice.
 - Changing the password, adding a passkey, and linking Google each send a security notice email.
 
-## Security baseline
+## Application security baseline
 
-### Account takeover defenses
+### Account takeover defenses and browser history protection
 
-Resetting or changing the password, deleting a passkey, unlinking Google, or signing out other devices revokes all prior sessions and remember cookies so stolen sessions cannot outlive remediation (see [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md) for accepted risks).
-
-The template revokes web sessions only. If a derived app issues API tokens, revoke them on the same events.
+- **Session and remember-cookie revocation**: Resetting or changing the password, deleting a passkey, unlinking Google, or signing out other devices advances the user's session generation and revokes all prior sessions and remember cookies (see [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md) for accepted risks). Because the template revokes web sessions only, derived apps issuing API tokens must revoke them on the same events.
+- **Inertia encrypted browser history**: `config/inertia.php` enables `history.encrypt = true`, and logout, account deletion, and revoked-session rejection clear history (`BrowserHistoryTest`) to curb Back-button disclosure on shared devices (if the first request after revocation is a JSON request, already-viewed pages can still redraw until the next navigation; [TADR-0016](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0016-account-takeover-defenses.md)).
 
 ### Security headers
 
-Every response carries baseline headers including a CSP with a per-request nonce and `'strict-dynamic'`, plus `X-Frame-Options`. Combining middleware, PHP's `header_register_callback`, and `public/.htaccess` ensures maintenance pages, pre-boot errors, and static files are covered too ([TADR-0012](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0012-security-header-baseline.md)).
+Baseline headers (restrictive CSP such as `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin`) are enforced across static files, maintenance pages, and pre-boot PHP errors via `public/.htaccess` and `public/index.php` (`header_register_callback`, which also strips `X-Powered-By` on PHP responses). On top of that baseline, the `AddSecurityHeaders` middleware adds per-request nonce + `'strict-dynamic'` `script-src`, `Referrer-Policy: no-referrer` on URLs carrying secrets, and `Strict-Transport-Security` (HSTS) on non-local HTTPS requests ([TADR-0012](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0012-security-header-baseline.md)).
 
-- **Every custom `<script>` tag must include the nonce** (`nonce="{{ Vite::cspNonce() }}"` in Blade).
-- External form posts, intentional iframe embedding, `<object>` / `<embed>`, or `<base>` require replacing the CSP policy in the derived app.
+- **Every custom `<script>` tag must include the nonce** (`nonce="{{ Vite::cspNonce() }}"` in Blade). Every Playwright E2E test automatically fails on CSP violations.
+- External form posts, iframe embedding, `<object>` / `<embed>`, or `<base>` require replacing the CSP policy in the derived app (`'unsafe-eval'` is appended automatically only when AdSense is configured).
+
+### Boot and runtime safety guards
+
+- **Environment boot guards**: `production` and `develop` refuse to boot if `APP_DEBUG=true` without exposing debug details (`ProductionBootTest`); `production` also refuses to boot without `PASSKEYS_USER_HANDLE_SECRET` (`PasskeyTest`).
+- **Strict trusted hosts**: `trustHosts` is pinned strictly to `APP_URL`'s host (`subdomains: false`), preventing Host-header spoofing in generated reset or verification links.
+- **Leakage and operator-error guards**: `bootstrap/app.php` enforces `zend.exception_ignore_args=1` regardless of server `php.ini`, and `AppServiceProvider` enables SQL binding masking in DB exceptions on all connections, `DB::prohibitDestructiveCommands` in production, `Model::shouldBeStrict` outside production, and `CarbonImmutable` as the default date class.
 
 ## SEO, Open Graph, and analytics
 
@@ -67,37 +73,37 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 
 - Per-page `<title>` and description live in `*PageViewModel` classes (`app/ViewModels`) and `lang/ja/pages.php`.
 - Canonical links, Open Graph tags, Twitter cards, and JSON-LD structured data are emitted automatically.
-- Any `APP_ENV` other than `production` outputs `noindex, nofollow`; deploying Develop also replaces `robots.txt` with a full disallow.
-- Setting `GA_TRACKING_ID` (Google Analytics) or `ADSENSE_PUBLISHER_ID` (AdSense) loads the scripts only in `production` and `develop`, never on URLs carrying secrets such as reset tokens. In GA4, disable the enhanced-measurement option "Page changes based on browser history events" to avoid double counting.
+- Any `APP_ENV` other than `production` outputs `noindex, nofollow`; deploying Develop also replaces `robots.txt` with a full disallow and removes `sitemap.xml`.
+- Setting `GA_TRACKING_ID` (Google Analytics) or `ADSENSE_PUBLISHER_ID` (AdSense) loads the scripts only in `production` and `develop`, never on URLs carrying secrets (`SensitiveUrl`). In GA4, disable the enhanced-measurement option "Page changes based on browser history events" to avoid double counting.
 
 ## Error pages, logs, and notifications
 
-- 403, 404, and 429 render inside the Inertia app layout; full-page 500 and 503 (maintenance) render as standalone Blade views with no frontend dependency.
-- Logs are plain-text daily files (`storage/logs/laravel-<date>.log`). Web requests carry a `request_id` exposed in the `X-Request-Id` response header and on the 500 page for fast `grep` correlation.
-- Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` sends 500 errors and rate-limit bursts to Discord in `production` and `develop` (deduplicated per route, omitting exception messages).
-- See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md) for what to log and what never to log. Common violations in explicit `Log::*()` calls—non-English or dynamic messages, non-fixed context keys, sensitive key/property names (passwords, tokens, emails, etc.), objects, and `$e->getMessage()`—are caught during Inner Loop static analysis by the custom PHPStan rule `LogContextRule` (it does not trace variable origins and unhandled exceptions still retain their messages in server logs, so manual review against the logging guidelines remains necessary; [[Testing and Quality|Testing-and-Quality]]).
+- **Error pages**: 403, 404, 429, and Inertia-navigation 500s (when debug is off) render Inertia pages, and 419 (page expired) returns an Inertia form error; full-page 500 and 503 (maintenance) render standalone Blade views with no frontend dependency.
+- **Logs and correlation**: Plain-text daily files (`storage/logs/laravel-<date>.log`), with a `request_id` exposed in the `X-Request-Id` header and on the 500 page for `grep` correlation.
+- **Discord notifications (optional)**: Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` sends 500 errors and rate-limit bursts in `production` and `develop`, deduplicated per route and never sending exception messages.
+- **Logging policy and static checks**: See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md). Common violations in explicit `Log::*()` calls (non-fixed or non-English messages, sensitive key/property names, objects, `$e->getMessage()`) are caught statically by `LogContextRule` (it does not trace variable origins and unhandled exceptions still retain their messages in server logs, so manual review still applies; [[Testing and Quality|Testing-and-Quality]]).
 
 ## Shared-hosting design constraints
 
-To run reliably on XServer without resident processes, Harnavel relies on the hosting assumptions below. Key behavioral constraints—such as banning async queued jobs (`ShouldQueue`) and requiring minute-zero schedules—are enforced mechanically by automated tests, while configuration choices (disabling SSR, keeping sessions and cache on MariaDB, and bounding request work) are maintained as design assumptions:
+To run reliably on XServer without resident processes, Harnavel enforces key behavioral invariants mechanically via tests while maintaining runtime configuration choices as design assumptions:
 
-- The queue driver is `sync`, and sessions and cache use MariaDB. Async queued jobs (`ShouldQueue`) are not used and are blocked by `ArchTest`.
-- SSR is explicitly disabled (`config/inertia.php`).
-- Slow work must either stay brief within the request or run as a scheduled task.
-- `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero**, verified automatically by `tests/Feature/Console/ScheduleTest.php` ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
+- The queue driver is `sync`, and sessions and cache use MariaDB. Implementing `ShouldQueue` is prohibited by `ArchTest`.
+- SSR is disabled (`config/inertia.php` and `vite.config.ts`). Keep slow work brief within the request or move it to a scheduled task.
+- `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero**, verified automatically by `ScheduleTest` ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
+- `Year2038Test` verifies that no database table uses `timestamp` columns (which overflow in 2038) and that database sessions work past 2038-01-19.
 
 ## Code layout
 
-Layer responsibilities and dependency rules are documented in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md) and enforced mechanically by architecture tests (`ArchTest`, `BindingCompletenessTest`) and the custom PHPStan rule `RepositoryOwnedModelRule`.
+Layer responsibilities and dependency rules are fixed in [TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md), architecture tests (`ArchTest`, `BindingCompletenessTest`), and `RepositoryOwnedModelRule`.
 
 | Location | Role |
 | --- | --- |
 | `app/Actions` | Fortify and passkey flows |
 | `app/Services` | Logic spanning multiple models or external services |
-| `app/Repositories/<Model>` | Model persistence (models with a repository are accessed only via their Contract; direct access is rejected by `RepositoryOwnedModelRule`) |
+| `app/Repositories/<Model>` | Model persistence (models with a repository must be accessed via their Contract; direct access is rejected by `RepositoryOwnedModelRule`) |
 | `app/ViewModels` | Inertia page props and SEO metadata |
 | `app/Params` | HTTP-independent input normalization (`final readonly`) |
-| `resources/js/pages` | Inertia page components (React) |
+| `resources/js/pages` | Inertia page components (React + React Compiler; `_`-prefixed files/directories are treated as helper modules) |
 | `resources/js/components/ui` | UI components from shadcn/ui (with Japanese accessible labels, including customizable `closeLabel` on dialogs/sheets) |
 | `resources/js/routes`, `actions` | Typed Wayfinder route helpers (avoid hard-coded URLs) |
 | `lang/ja` | Server-side copy (frontend copy in `resources/js` stays inline in components) |
