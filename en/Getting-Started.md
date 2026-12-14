@@ -9,6 +9,7 @@ This page walks through running the Harnavel template locally and initializing a
 | Git | Source control and worktrees |
 | Docker (Compose v2) | Runs Nginx, PHP, MariaDB, and Mailpit |
 | [mise](https://mise.jdx.dev/) | Pins Node and pnpm versions and runs tasks (`mise run …`) |
+| rsync | Used by the deploy-contract unit tests (`pnpm test:unit`) |
 | Orca (optional) | Automates worktree setup and launches AI agents (`git worktree` works without it) |
 
 You do not need PHP or Composer on the host; they run inside the `app` container. `mise` installs the pinned Node and pnpm versions from `mise.toml`. The included shell scripts assume macOS or Linux.

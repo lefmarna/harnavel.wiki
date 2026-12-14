@@ -18,7 +18,7 @@
 - **Cloudflare Proxy**: Web 用の DNS レコードは SSL 発行・更新を含め常に Proxied を維持します。
 - **オリジン保護**: Cloudflare が HTTPS リクエストにだけ秘密ヘッダーを付与し、XServer の Apache（`.htaccess`）がその SHA-1 を照合して直接アクセスを 403 で拒否します。
 - **Cloudflare Access**: Develop（および公開前の Production）への人間アクセスを Cloudflare アカウントで認証します。オリジン保護と分離しているため、共有ホスティングのまま Basic 認証を使わずに分離運用できます。
-- **費用**: Cloudflare Free ＋ Zero Trust Free（最大 50 ユーザー、超過時は自動課金せずブロック）のみで追加費用はかかりません（初回有効化時に支払い情報入力を求められる場合がありますが課金はされません）。XServer の契約料と、XServer の独自ドメイン永久無料特典の対象外となるドメインの費用は別途かかります（XServer 側の料金内で使える機能は [[設計思想とアーキテクチャ]] を参照）。
+- **費用**: Cloudflare 側は Free ＋ Zero Trust Free のみで追加費用はかかりません（無料枠の上限と XServer 側の費用は [[設計思想とアーキテクチャ]]）。
 
 ### このページで使う例
 
@@ -139,7 +139,7 @@ dig +noall +answer example.com A example.com AAAA example.com MX example.com TXT
 
 ## 5. ネームサーバーを Cloudflare に切り替える
 
-> **既存の非公開サイトを移行する場合**: 切り替え前に既存のアクセス制限を維持するか、[[デプロイと運用]] の「デプロイ先を閉じる」でオリジンを遮断しておいてください。
+既存サイトを移行する場合は、先に「作業の順序」の注意を確認します。
 
 - **既存の DNSSEC が有効な場合**: 手順 1 の `dig +short DS example.com` が値を返した場合は、先にドメイン登録会社で DNSSEC を無効化（DS レコード削除）し、TTL 経過後（多くは 24〜48 時間）に `dig +short DS example.com` が空になってから切り替えます（DS を残すと名前解決が失敗します）。
 

@@ -82,7 +82,7 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 - **Error pages**: 403, 404, 429, and Inertia-navigation 500s (when debug is off) render Inertia pages, and 419 (page expired) returns an Inertia form error; full-page 500 and 503 (maintenance) render standalone Blade views with no frontend dependency.
 - **Logs and correlation**: Plain-text daily files (`storage/logs/laravel-<date>.log`), with a `request_id` exposed in the `X-Request-Id` header and on the 500 page for `grep` correlation.
 - **Discord notifications (optional)**: Setting `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` sends 500 errors and rate-limit bursts in `production` and `develop`, deduplicated per route and never sending exception messages.
-- **Logging policy and static checks**: See [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md). Common violations in explicit `Log::*()` calls (non-fixed or non-English messages, sensitive key/property names, objects, `$e->getMessage()`) are caught statically by `LogContextRule` (it does not trace variable origins and unhandled exceptions still retain their messages in server logs, so manual review still applies; [[Testing and Quality|Testing-and-Quality]]).
+- **Logging policy and static checks**: Follow [docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md). The custom PHPStan rule `LogContextRule` helps catch common violations (scope and limits in [[Testing and Quality|Testing-and-Quality]]).
 
 ## Shared-hosting design constraints
 

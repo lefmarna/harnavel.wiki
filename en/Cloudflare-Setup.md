@@ -20,7 +20,7 @@ Canonical design rationale and `delivery` assumptions live in [docs/infrastructu
 - **Cloudflare proxy**: Web DNS records stay Proxied at all times—including during SSL issuance and renewal.
 - **Origin protection**: Cloudflare injects a secret header only on HTTPS requests, and XServer's Apache (`.htaccess`) checks its SHA-1 to reject direct hits with 403 before PHP boots.
 - **Cloudflare Access**: Authenticates human visitors to Develop (and optionally pre-launch Production) via Cloudflare accounts, cleanly separated from origin protection without Basic auth.
-- **Cost**: Uses only Cloudflare Free + Zero Trust Free (up to 50 users; logins beyond 50 are blocked rather than auto-billed; payment details may be requested on activation without billing). XServer hosting fees, and fees for any domain not covered by XServer's free-domain perk, are separate (see [[Architecture and Design|Architecture-and-Design]] for what the XServer plan includes).
+- **Cost**: The Cloudflare side uses only Free + Zero Trust Free at no extra cost (free-tier limits and XServer-side costs are in [[Architecture and Design|Architecture-and-Design]]).
 
 ### Example values used on this page
 
@@ -141,7 +141,7 @@ Encrypt both hops—visitor to Cloudflare (Universal SSL) and Cloudflare to XSer
 
 ## 5. Switch nameservers to Cloudflare
 
-> **Migrating an existing private site**: Keep existing access restrictions active or close the origin ("Close the deploy directory" in [[Deployment and Operations|Deployment-and-Operations]]) **before** switching nameservers.
+When migrating an existing site, check the notes under "Order of work" first.
 
 - **If DNSSEC is currently enabled**: When `dig +short DS example.com` in step 1 returned a value, disable DNSSEC at your registrar (remove DS records) and wait until `dig +short DS example.com` is empty (often 24–48 hours) before switching nameservers.
 

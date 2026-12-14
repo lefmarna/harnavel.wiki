@@ -75,7 +75,7 @@ Larastan enforces Harnavel's logging and module boundaries statically ([[Testing
 
 ### The AI agent's end-of-turn hook stops with unresolved failures
 
-To avoid infinite loops on unfixable issues, `scripts/hooks/stop-verify.mjs` blocks up to 3 consecutive verification failures and deletes the counter on the 4th attempt to permit stopping (reporting remaining failures via `systemMessage` for Claude Code and Codex, or returning empty JSON `{}` for Antigravity; the next stop request in the same session starts counting from 1 again). Inspect the failures from the preceding block or notice (Pint, Larastan, Oxlint, type checks, unit tests, affected Pest `--tia`, etc.) and resolve them. If PHP files changed while the `app` container is stopped, the hook blocks once to remind you to run `mise run up`.
+To avoid infinite loops, `scripts/hooks/stop-verify.mjs` blocks at most 3 consecutive failures and lets the agent stop on the 4th (details in [[Working with AI Agents|Working-with-AI-Agents]]). Inspect the failures from the preceding block or notice and resolve them. If PHP files changed while the `app` container is stopped, start it with `mise run up`.
 
 ### `Another DB-backed Pest process is already running.`
 

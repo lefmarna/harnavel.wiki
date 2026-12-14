@@ -16,10 +16,10 @@ Direct human review remains required for areas automated checks cannot prove: se
 | Architecture & contract tests | Pest | Layer dependencies, naming, shared-hosting constraints (no `ShouldQueue`, minute-zero schedule), DI bindings, write-route protection | `tests/Feature/Architecture`, `tests/Feature/Console/ScheduleTest.php`, `tests/Feature/Security/RouteProtectionTest.php` |
 | Mutation testing | Pest (mutate) | Whether tests catch real logic changes (100% score on opted-in classes) | Tests declaring `mutates()` |
 | E2E tests | Playwright | Critical browser flows, smoke checks, per-screen Japanese accessible names, **auto JS error & CSP violation detection**, and **full-run Inertia page coverage** | `e2e/tests`, `e2e/support/fixtures.ts`, `e2e/page-coverage-reporter.ts` |
-| Unit tests (frontend, scripts & E2E helpers) | Vite+ (`vp test`) | TypeScript logic, end-of-turn hook, CI helpers, template inventory, and E2E page-coverage logic | `resources/js/**/*.test.ts(x)`, `scripts/**/*.test.ts`, `e2e/**/*.test.ts` |
+| Unit tests (frontend, scripts & E2E helpers) | Vite+ (`vp test`) | TypeScript logic, end-of-turn hook, CI helpers, template inventory, E2E page-coverage logic, and deployment contracts (below) | `resources/js/**/*.test.ts(x)`, `scripts/**/*.test.ts`, `e2e/**/*.test.ts` |
 | PHP static analysis & formatting | Larastan (`level: max` + custom rules), Pint | Type safety, missing translations, logging policy (`LogContextRule`), repository seams (`RepositoryOwnedModelRule`), code style | `phpstan.neon.dist`, `tests/Support/PHPStan/` |
 | Frontend static analysis & formatting | Vite+ (Oxlint / Oxfmt), TypeScript | Type-aware linting, browser/Node runtime separation, formatting ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)) | `vite.config.ts`, `tsconfig.json` |
-| Config & deployment-contract checks | `actionlint`, `shellcheck`, `lint:docs`, 3 deploy-contract scripts | Workflows, shell scripts, relative doc links, deploy lifecycle, rsync excludes, PHP series alignment (TADR-0001 exceptions) | `scripts/` |
+| Config & deployment-contract checks | `actionlint`, `shellcheck`, `lint:docs`, deploy-contract tests (run by `vp test`; require host `rsync`) | Workflows, shell scripts, relative doc links, deploy lifecycle, rsync excludes, PHP series alignment (TADR-0001 exceptions) | `.github/workflows/`, `scripts/*.test.ts` |
 
 - Test titles are written in Japanese.
 - Pest uses `<db>_testing` (serialized per worktree via `scripts/run-pest-locked.sh`) and Playwright uses `<db>_e2e`, leaving the development database untouched.
@@ -63,7 +63,7 @@ High line coverage does not guarantee strong assertions. Mutation testing inject
 
 ## Running checks
 
-When invoked from an AI-agent session, `mise.toml` forwards agent environment variables into the container so `laravel/pao` compacts Pest and Larastan output automatically.
+When run by an agent, Pest and Larastan output is compacted by `laravel/pao` ([[Working with AI Agents|Working-with-AI-Agents]]).
 
 ```bash
 # PHP (Inner Loop)
@@ -77,12 +77,11 @@ mise run verify:backend                                  # Pint → Larastan →
 mise run mutate --min=100 --class='App\Foo,App\Bar'      # fast scoped run on changed classes (Inner Loop)
 mise run mutate --min=100                                # all declared classes
 
-# Frontend, unit tests, docs, and deploy contracts (test:deploy-rsync-excludes requires host rsync)
+# Frontend, unit tests, and docs
 pnpm fix                                                 # Oxlint auto-fixes and Oxfmt formatting
 pnpm lint:check && pnpm types:check && pnpm format:check
-pnpm test:unit                                           # Vite+ (vp test) unit tests
+pnpm test:unit                                           # Vite+ (vp test) unit tests, including deploy contracts
 pnpm lint:docs
-pnpm test:deploy-lifecycle && pnpm test:deploy-rsync-excludes && pnpm test:toolchain-versions
 
 # E2E (install browsers once with pnpm playwright:install)
 pnpm test:e2e                                            # Chromium (includes Inertia page coverage on full runs)
@@ -101,7 +100,7 @@ Playwright starts Vite and its dedicated E2E server (web port + 5) automatically
 
 | Workflow | Trigger | What it runs |
 | --- | --- | --- |
-| `quality` | Non-draft PRs to `develop` / `main`, manual dispatch | Ratcheted dependency audit, Pint, Larastan (including custom rules), Oxlint / Oxfmt, TypeScript, `actionlint`, `shellcheck`, `lint:docs`, 3 deploy-contract checks, `vp test`, build, Pest (coverage ≥ 90%), Playwright E2E (the entire `reusable-quality` run is skipped on a same-repo `develop` → `main` release PR when its merged tree matches `develop`) |
+| `quality` | Non-draft PRs to `develop` / `main`, manual dispatch | Ratcheted dependency audit, Pint, Larastan (including custom rules), Oxlint / Oxfmt, TypeScript, `actionlint`, `shellcheck`, `lint:docs`, `vp test` (including deploy contracts), build, Pest (coverage ≥ 90%), Playwright E2E (the entire `reusable-quality` run is skipped on a same-repo `develop` → `main` release PR when its merged tree matches `develop`) |
 | `mutation` | Non-draft PRs to `main`, manual dispatch | Shards declared `mutates()` classes via `scripts/ci/mutation-shard.php` across **3 parallel jobs** (skipped via `paths-ignore` for docs/frontend/E2E-only changes; manual-dispatch only when CircleCI offload is enabled) |
 | `delivery` | Pushes to `develop` / `main`, manual dispatch | Verified-tree build reuse (or `reusable-quality` fallback), dependency audit against last deployed release, Cloudflare pre-check, XServer deployment (disabled in the template repo itself; [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
 | `security` | Daily, pushes to `main`, manual dispatch (runs only on schedule or the default branch) | Fixes resolvable vulnerable dependencies in lockfiles (and back-merges `main` fixes into `develop`) on `security-fix/<base>`, dispatches `security-fix`, and tracks unresolved manual cases in one issue per branch ([TADR-0018](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0018-audit-driven-security-fixes.md)) |

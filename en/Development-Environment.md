@@ -9,7 +9,7 @@ When AI agents and humans work on multiple tasks concurrently, colliding contain
 ![Local Development Environment Architecture](images/local-dev-environment-en.png)
 
 - **Isolated databases, accounts, and test locking**: Development, Pest, and E2E each get separate databases and restricted accounts so test runs never overwrite development data. Inside a worktree, `scripts/run-pest-locked.sh` serializes DB-backed Pest processes so manual runs and agent verification hooks never race.
-- **Unified toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. `mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`, `GEMINI_CLI`) into the container so `laravel/pao` automatically compacts Pest and Larastan output for AI agents.
+- **Unified toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. Pest and Larastan output is compacted automatically when run by an agent ([[Working with AI Agents|Working-with-AI-Agents]]).
 - **Accepted trade-offs**: Mail from all worktrees lands in the shared Mailpit, and browsers do not isolate cookies by port, so use a separate browser profile per worktree ([TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md)).
 
 ## Port allocation
@@ -72,7 +72,7 @@ Routine tasks live under `mise run <task>` (`mise tasks` lists all tasks). See [
 | `mise run setup` | Sets up or repairs the environment from scratch (safe to rerun) |
 | `mise run up` / `stop` / `down` | Starts / stops / removes containers (database data stays intact) |
 | `mise run dev:info` | Prints this worktree's URLs, database name, and Compose project |
-| `mise run infra:stop` | Stops shared MariaDB and Mailpit after all worktrees are down |
+| `mise run infra:stop` | Stops shared MariaDB and Mailpit (run `mise run down` in every worktree first) |
 | `mise run worktree:remove` | Deletes an extra worktree's containers, databases, accounts, and port slot |
 | `mise run app` | Opens a shell inside the `app` container |
 | `mise run logs` / `ps` | Tails container logs / lists containers |
