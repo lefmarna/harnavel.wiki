@@ -1,6 +1,6 @@
 [[日本語|設計思想とアーキテクチャ]] | **English**
 
-This page explains how Harnavel delivers **Harness Engineering**, **defense-in-depth security**, **lifecycle cost performance**, and **continuous template evolution** as a single integrated architecture.
+This page explains how Harnavel delivers **Harness Engineering**, **defense-in-depth security**, **lifecycle cost performance**, **AI-agent affinity that extends to the infrastructure**, and **continuous template evolution** as a single integrated architecture.
 
 ## 1. System overview and four-layer architecture
 
@@ -82,7 +82,19 @@ For indie developers, what matters most is the recurring total cost of running m
 
 *Because actual savings vary by app size and workflow, Harnavel does not claim fixed percentage or dollar reductions for AI, CI, or maintenance.*
 
-## 5. How this guide relates to the in-repository docs
+## 5. AI-agent affinity — from code to infrastructure
+
+Harnavel extends what AI agents can work with beyond the repository to the deployment infrastructure itself.
+
+| Scope | What agents can use | Details |
+| --- | --- | --- |
+| **Code and local environment** | Configuration for Claude Code, Codex, and Antigravity / Gemini, Laravel Boost MCP (version-matched documentation search and DB schema inspection), the end-of-turn hook, and bundled skills | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
+| **Deployment target (XServer)** | XServer's official API, CLI (`xserver-cli`), MCP server, and agent skills; Harnavel bundles the `runtime-investigate` skill, which inspects live environments with a read-only API key and the CLI | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
+
+- **Operational visibility for agents, even on shared hosting**: XServer officially provides an API, a CLI, and an MCP server, so agents can work with logs, cron, databases, mail, domains, SSL, DNS, and more. Harnavel uses them so agents can cross-check the live release, `/up`, XServer error and access logs, and cron without changing anything.
+- **Permissions are bounded by the API key**: Agents receive only a **read-only** API key scoped to the target server. They neither change settings nor deploy: `delivery` deploys with pre-checks, and people change settings ([TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)).
+
+## 6. How this guide relates to the in-repository docs
 
 - **This Wiki**: User-facing architecture overview, onboarding steps, operations runbooks, verification checklists, and troubleshooting.
 - **In-repository [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), [`docs/`](https://github.com/lefmarna/harnavel/tree/main/docs), and [`docs/adr/template/`](https://github.com/lefmarna/harnavel/tree/main/docs/adr/template)**: Canonical English references recording design trade-offs (TADRs) and operational facts, read by AI agents and inherited by derived apps.

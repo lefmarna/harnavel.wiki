@@ -1,6 +1,6 @@
 **日本語** | [[English|Working-with-AI-Agents]]
 
-このページでは、Harnavel に組み込まれた AI エージェント向け**ハーネス**の具体的な仕組み（対応エージェント、Boost MCP、応答終了時の自動検証フック、低ノイズ出力、スキル群、仕様駆動開発、スキル A/B 評価）と運用ポイントを説明します（設計思想や品質保証の限界については [[設計思想とアーキテクチャ]] を参照してください）。
+このページでは、Harnavel に組み込まれた AI エージェント向け**ハーネス**の具体的な仕組み（対応エージェント、Boost MCP、応答終了時の自動検証フック、低ノイズ出力、スキル群、仕様駆動開発、スキル A/B 評価、デプロイ先 XServer の API・CLI・MCP 活用）と運用ポイントを説明します（設計思想や品質保証の限界については [[設計思想とアーキテクチャ]] を参照してください）。
 
 ## 対応エージェントと起点
 
@@ -53,7 +53,7 @@
 | `merge-template` | テンプレート更新の取り込みと UI 連動 E2E・削除ファイルの整合（[テンプレート更新の取り込み](https://github.com/lefmarna/harnavel/wiki/テンプレート更新の取り込み)） |
 | `absorb-from-apps` | `inventory.mjs` で複数派生アプリの差分を棚卸しし、最良の汎用改善をテンプレートへ還元 |
 | `update-laravel-packages` | テンプレート自体の Laravel・ツール・依存関係を最新参照アプリから 2 段階で更新（テンプレート専用） |
-| `runtime-investigate` | デプロイ済み XServer 環境の読み取り専用調査（[デプロイと運用](https://github.com/lefmarna/harnavel/wiki/デプロイと運用)） |
+| `runtime-investigate` | デプロイ済み XServer 環境の読み取り専用調査（このページの「デプロイ先の XServer を AI エージェントから扱う」） |
 | `adr-compact` | ADR を現在有効な判断だけに整理（派生アプリでは App ADR のみ対象） |
 | `prune-noise` | `AGENTS.md`・`docs/testing-as-spec.md` に照らし、冗長・陳腐化したコメント・文書・ADR・テストを監査して整理 |
 
@@ -115,6 +115,46 @@ npx skills@latest add mattpocock/skills -g    # 更新は npx skills@latest upda
 個別選択時に `grill-with-docs` を選ぶ場合は、内部で呼ぶ `grilling` と `domain-modeling` もあわせて選択してください（他エージェント手順は [公式インストール手順](https://github.com/mattpocock/skills#installation-30-second-setup)）。
 
 - **`/setup-matt-pocock-skills` の扱い**: Harnavel は `GLOSSARY.md`・`docs/adr/`・`AGENTS.md` からの参照を最初から備えているため、`grill-with-docs` や `tdd` 等を使うだけなら実行不要です。Issue トラッカー連携スキル（`triage`・`to-spec`・`to-tickets` 等）を使う場合のみ派生アプリ側で実行し、生成された `docs/agents/*.md` と `AGENTS.md` の `## Agent skills` 節をアプリ固有設定として保持してください。
+
+## デプロイ先の XServer を AI エージェントから扱う
+
+デプロイ先の XServer は、AI エージェントからのサーバー操作を公式に想定しており、[開発者向けドキュメント](https://developer.xserver.ne.jp/)で次の 4 つを提供しています（スタンダード・プレミアム・ビジネスの各プランが対象）。デプロイ先そのものをエージェントから扱えるため、ローカルでの実装から稼働環境の調査までを同じエージェントで進められます。
+
+| 提供物 | 内容 |
+| --- | --- |
+| [XServer API](https://www.xserver.ne.jp/manual/man_tool_api.php) | サーバー情報・cron・アクセスログ / エラーログ・DB・メール・ドメイン・SSL・DNS などを操作する REST API。API キーごとに権限（「すべての操作」「読み取り専用」「カスタム」）・対象サーバー・接続元 IP・有効期限を限定できます |
+| [XServer CLI](https://www.xserver.ne.jp/manual/man_tool_cli.php) | npm パッケージ `xserver-cli`（`xserver` コマンド）。`--format json` で機械可読な出力を返すため、エージェントが結果をそのまま解釈できます |
+| [XServer MCP Server](https://www.xserver.ne.jp/manual/man_tool_mcp.php) | Claude Code・Codex・Cursor・VS Code などから使うローカル版（`xserver-mcp`）と、Claude のコネクタとして使う[リモート版](https://www.xserver.ne.jp/manual/man_tool_mcp_remote.php) |
+| [XServer スキル](https://developer.xserver.ne.jp/ai/skills/) | Claude Code・Cursor・Gemini CLI などの AI コーディング環境向けのエージェントスキル |
+
+### `runtime-investigate` で稼働環境を調べる
+
+Harnavel は、XServer CLI と**読み取り専用の API キー**を使う `runtime-investigate` スキルを同梱しています。「本番で 500 エラーが出ている」「cron は登録されているか」といった稼働環境の調査をエージェントに依頼すると、次の順に必要最小限の問い合わせで答えを絞り込みます（[TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)）。
+
+1. `delivery` の実行履歴（`gh` CLI）から稼働中のコミットを特定し、`/up` の応答を確認
+2. XServer のエラーログ（Laravel に届く前の 500、TLS、書き換え、権限の問題）
+3. XServer のアクセスログ（リクエストの到達・ステータス・頻度）
+4. XServer の cron 一覧
+
+変更が必要と分かった場合も、エージェントは別経路で操作せず、人が実行すべきコマンドを報告して止まります。なお、Laravel のアプリログ（`storage/logs`）は API から読めないため、Discord 通知の `request_id` や応答の `X-Request-Id` を渡して突き合わせます。
+
+**準備（開発者のローカル環境で一度だけ）**:
+
+1. [XServer アカウント](https://secure.xserver.ne.jp/xapanel/login/xserver/)の「APIキー管理」でキーを発行します。権限は**「読み取り専用」**、対象サーバーはデプロイ先のサーバーのみとし、有効期限を設定します（固定 IP から使う場合は接続元 IP も限定します）。
+2. XServer CLI を導入して認証します（Node.js 18 以上）。`gh` CLI にもログインしておきます。
+   ```bash
+   npm install -g xserver-cli   # mise で管理する場合は mise use -g npm:xserver-cli
+   xserver auth login           # API キーを対話入力（マスク表示）
+   xserver --format json server cron list   # 疎通確認
+   ```
+   API キーは `--api-key` 引数で渡さないでください（シェル履歴に残るため）。
+
+### 安全に使うためのきまり
+
+- **エージェントには読み取り専用のキーだけを渡す**: API・CLI・MCP は cron・DNS・SSL・php.ini・キャッシュ設定なども変更できます。書き込み権限を渡すと、Harnavel が前提とする設定（キャッシュ OFF、`display_errors = Off`、DNS 認証の SSL、cron など）をエージェントが変えてしまうおそれがあります。
+- **デプロイは `delivery` に任せる**: Harnavel の配備は、Cloudflare とオリジン保護を事前検証したうえで置き換える `delivery` が担います。公式スキルや MCP によるファイル配置・直接デプロイは、この検証を経ないため併用しません。
+- **MCP サーバーを同梱しない理由**: 安全の境界は「対象サーバーに限定した読み取り専用キー」であり、MCP やラッパーを挟んでも安全性は上がらず保守が増えるためです。また、明示的に呼び出すスキルにすることで、普段の開発セッションに運用の詳細を持ち込みません（TADR-0010）。個人で MCP サーバーを使う場合も、読み取り専用のキーを使ってください。
+- **レート制限**: スタンダードプランは 60 回/分・10,000 回/日（サーバーアカウント単位）です。スキルは必要最小限の問い合わせから始めるため、通常の調査で問題になることはありません。
 
 ## 運用上のポイント
 

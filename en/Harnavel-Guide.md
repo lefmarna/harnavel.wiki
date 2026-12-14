@@ -9,6 +9,7 @@ Harnavel is a **shared Laravel 13 + Inertia React foundation** integrating an AI
 ## Core strengths
 
 - **Harness Engineering**: Bounds non-deterministic AI output and dynamic typing with deterministic checks—strict static analysis with custom rules, architecture and contract tests, mutation testing, automatic E2E screen coverage, and an end-of-turn verification hook. Minimal context design, per-worktree isolation, and A/B skill evaluation keep quality consistent without relying on repeated prompts. *(Does not make AI deterministic or guarantee zero bugs; human review remains essential.)*
+- **AI agents reach the infrastructure too**: XServer, the deployment target, officially provides an API, a CLI, an MCP server, and agent skills, so agents can work with logs, cron, databases, domains, SSL, and more. Harnavel bundles the `runtime-investigate` skill, which uses a read-only API key and the XServer CLI to inspect live environments without changing them—so the same agent can take you from local implementation to production incident investigation.
 - **Defense-in-depth security**: Combines Cloudflare (Free / Zero Trust Free) WAF, DDoS protection, and Access with Apache-level origin protection (blocking direct hits with 403) and Laravel-level passkeys, session revocation, encrypted browser history, strict CSP, rate limits, boot guards, and daily vulnerability remediation—verifying key invariants in tests and pre-deploy checks.
 - **Lifecycle cost performance**: One ~¥1,000/month XServer plan plus Cloudflare's free tiers lets you host multiple apps with separate databases without multiplying fixed costs. Everything the stack needs from the host—a custom domain (free for life with the plan's domain perk), subdomains, databases, outgoing mail, free SSL certificates, and cron—comes with the plan, and databases, subdomains, mail accounts, and SSL certificates have no count limit (e.g., ~¥100/month per app in shared server cost across 10 apps; fees for domains outside the perk are separate, capacity not guaranteed). Compact agent output, verified-build reuse, and shared foundations also curb AI, CI, and maintenance costs.
 - **A foundation that evolves**: Three-tier ownership lets template upgrades flow into derived apps and reusable improvements flow back into the template.
@@ -23,10 +24,10 @@ See [[Architecture and Design|Architecture-and-Design]] for the system diagram, 
 ## Start from your goal
 
 - **Try locally or create a derived app** → [[Getting Started|Getting-Started]]
-- **Explore architecture, security boundaries, and costs** → [[Architecture and Design|Architecture-and-Design]]
+- **Explore architecture, security boundaries, costs, and AI affinity** → [[Architecture and Design|Architecture-and-Design]]
 - **Use parallel worktrees and everyday commands** → [[Development Environment|Development-Environment]]
 - **Review bundled features and customization points** → [[Features and Customization|Features-and-Customization]]
-- **Work with AI agents (skills, hooks, MCP)** → [[Working with AI Agents|Working-with-AI-Agents]]
+- **Work with AI agents (skills, hooks, MCP, XServer API / CLI)** → [[Working with AI Agents|Working-with-AI-Agents]]
 - **Understand quality gates, custom rules, mutation, and CI** → [[Testing and Quality|Testing-and-Quality]]
 - **Deploy, operate, and verify on Cloudflare + XServer** → [[Cloudflare Setup|Cloudflare-Setup]] · [[Deployment and Operations|Deployment-and-Operations]] · [[Verification Checklist|Verification-Checklist]]
 - **Pull template upgrades or feed improvements back** → [[Syncing with the Template|Syncing-with-the-Template]]

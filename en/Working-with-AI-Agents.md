@@ -1,6 +1,6 @@
 [[日本語|AIエージェントとの開発]] | **English**
 
-This page details Harnavel's built-in AI-agent **Harness**: supported agents, Laravel Boost MCP, the end-of-turn verification hook, low-noise output, shared skills, spec-driven development, and empirical skill evaluation. (For the overarching design rationale and limits of automated guarantees, see [[Architecture and Design|Architecture-and-Design]].)
+This page details Harnavel's built-in AI-agent **Harness**: supported agents, Laravel Boost MCP, the end-of-turn verification hook, low-noise output, shared skills, spec-driven development, empirical skill evaluation, and using the deployment target XServer's API, CLI, and MCP. (For the overarching design rationale and limits of automated guarantees, see [[Architecture and Design|Architecture-and-Design]].)
 
 ## Supported agents and entry point
 
@@ -53,7 +53,7 @@ Shared template procedures live in `.agents/skills/`, and Claude Code uses thin 
 | `merge-template` | Pulls template updates and reconciles UI-bound E2E tests and upstream deletions ([Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template)) |
 | `absorb-from-apps` | Inventories drift across derived apps with `inventory.mjs` and adopts the cleanest improvements into the template |
 | `update-laravel-packages` | Upgrades Laravel, toolchain, and dependencies in two phases from a fresh reference app (template repo only) |
-| `runtime-investigate` | Inspects a deployed XServer environment read-only ([Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations)) |
+| `runtime-investigate` | Inspects a deployed XServer environment read-only (see "Working with the deployment target XServer" on this page) |
 | `adr-compact` | Compacts ADRs down to active decisions (App ADRs only in derived apps) |
 | `prune-noise` | Audits and prunes redundant or obsolete comments, docs, ADRs, and tests against `AGENTS.md` and `docs/testing-as-spec.md` |
 
@@ -115,6 +115,46 @@ npx skills@latest add mattpocock/skills -g    # update with: npx skills@latest u
 If picking individual skills, include `grilling` and `domain-modeling` with `grill-with-docs` (see the [mattpocock/skills installation guide](https://github.com/mattpocock/skills#installation-30-second-setup) for other hosts).
 
 - **Using `/setup-matt-pocock-skills`**: Harnavel already ships `GLOSSARY.md`, `docs/adr/`, and references to both in `AGENTS.md`, so you do not need `/setup-matt-pocock-skills` for `grill-with-docs`, `tdd`, or `diagnosing-bugs`. Run it in a derived app only if you use issue-tracker skills (`triage`, `to-spec`, `to-tickets`), keeping the generated `docs/agents/*.md` and `## Agent skills` section in `AGENTS.md` as app-owned config.
+
+## Working with the deployment target XServer
+
+XServer, the deployment target, officially supports server operations from AI agents and provides the following four tools in its [developer documentation](https://developer.xserver.ne.jp/) (available on the Standard, Premium, and Business plans). Because agents can work with the deployment target itself, the same agent can take you from local implementation to investigating live environments.
+
+| Tool | What it is |
+| --- | --- |
+| [XServer API](https://www.xserver.ne.jp/manual/man_tool_api.php) | A REST API for server information, cron, access / error logs, databases, mail, domains, SSL, DNS, and more. Each API key can be limited by permission ("all operations", "read-only", or "custom"), target servers, client IP, and expiry |
+| [XServer CLI](https://www.xserver.ne.jp/manual/man_tool_cli.php) | The npm package `xserver-cli` (the `xserver` command). `--format json` returns machine-readable output that agents can interpret directly |
+| [XServer MCP Server](https://www.xserver.ne.jp/manual/man_tool_mcp.php) | A local version (`xserver-mcp`) for Claude Code, Codex, Cursor, VS Code, and others, and a [remote version](https://www.xserver.ne.jp/manual/man_tool_mcp_remote.php) used as a Claude connector |
+| [XServer skills](https://developer.xserver.ne.jp/ai/skills/) | Agent skills for AI coding environments such as Claude Code, Cursor, and Gemini CLI |
+
+### Investigating live environments with `runtime-investigate`
+
+Harnavel bundles the `runtime-investigate` skill, which uses the XServer CLI and a **read-only API key**. Ask an agent something like "production is returning 500 errors" or "is cron registered?", and it narrows down the answer with the fewest queries, in this order ([TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)):
+
+1. Identify the live commit from `delivery` run history (`gh` CLI) and check the `/up` response
+2. XServer error log (500s that never reached Laravel, TLS, rewrite, or permission problems)
+3. XServer access log (whether requests arrived, their status and frequency)
+4. XServer cron entries
+
+When a change turns out to be needed, the agent does not look for another route; it reports the exact command for a person to run and stops. Laravel application logs (`storage/logs`) are not readable through the API, so hand the agent the `request_id` from the Discord notification or the response's `X-Request-Id` to correlate.
+
+**Setup (once, on each developer's machine)**:
+
+1. Issue a key under "API key management" (APIキー管理) in your [XServer account](https://secure.xserver.ne.jp/xapanel/login/xserver/). Choose **read-only** permission, limit the target to the deployment server, and set an expiry (also restrict the client IP if you work from a fixed address).
+2. Install and authenticate the XServer CLI (Node.js 18 or later). Also sign in to the `gh` CLI.
+   ```bash
+   npm install -g xserver-cli   # or, with mise: mise use -g npm:xserver-cli
+   xserver auth login           # enter the API key interactively (masked)
+   xserver --format json server cron list   # connectivity check
+   ```
+   Do not pass the API key with `--api-key` (it would remain in your shell history).
+
+### Rules for safe use
+
+- **Give agents read-only keys only**: The API, CLI, and MCP can also change cron, DNS, SSL, php.ini, and cache settings. A write-capable key lets an agent alter settings Harnavel depends on (caches off, `display_errors = Off`, DNS-validated SSL, cron, and so on).
+- **Leave deployment to `delivery`**: Harnavel deploys through `delivery`, which verifies Cloudflare and origin protection before replacing files. File uploads or direct deployments through the official skills or MCP skip those checks, so do not mix them in.
+- **Why Harnavel does not bundle an MCP server**: The safety boundary is the read-only key scoped to the target server; an MCP server or wrapper would add maintenance without strengthening it. An explicitly invoked skill also keeps operational detail out of ordinary development sessions (TADR-0010). If you use the MCP server personally, use a read-only key as well.
+- **Rate limits**: The Standard plan allows 60 requests per minute and 10,000 per day (per server account). The skill starts from the smallest query, so ordinary investigations stay well within these limits.
 
 ## Practical tips
 
