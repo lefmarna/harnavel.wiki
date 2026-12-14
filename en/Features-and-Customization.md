@@ -73,6 +73,7 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 
 - Per-page `<title>` and description live in `*PageViewModel` classes (`app/ViewModels`) and `lang/ja/pages.php`.
 - Canonical links, Open Graph tags, Twitter cards, and JSON-LD structured data are emitted automatically.
+- During Inertia navigation, the shared `SeoHead` component (`resources/js/components/seo-head.tsx`) updates `<head>` from the same ViewModel values, so titles and Open Graph tags switch correctly per page after navigation too.
 - Any `APP_ENV` other than `production` outputs `noindex, nofollow`; deploying Develop also replaces `robots.txt` with a full disallow and removes `sitemap.xml`.
 - Setting `GA_TRACKING_ID` (Google Analytics) or `ADSENSE_PUBLISHER_ID` (AdSense) loads the scripts only in `production` and `develop`, never on URLs carrying secrets (`SensitiveUrl`). In GA4, disable the enhanced-measurement option "Page changes based on browser history events" to avoid double counting.
 
@@ -87,7 +88,7 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 
 To run reliably on XServer without resident processes, Harnavel enforces key behavioral invariants mechanically via tests while maintaining runtime configuration choices as design assumptions:
 
-- The queue driver is `sync`, and sessions and cache use MariaDB. Implementing `ShouldQueue` is prohibited by `ArchTest`.
+- The queue driver is `sync`, and sessions and cache use MariaDB. Mail is also sent synchronously within the request. Implementing `ShouldQueue` is prohibited by `ArchTest`.
 - SSR is disabled (`config/inertia.php` and `vite.config.ts`). Keep slow work brief within the request or move it to a scheduled task.
 - `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero**, verified automatically by `ScheduleTest` ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
 - `Year2038Test` verifies that no database table uses `timestamp` columns (which overflow in 2038) and that database sessions work past 2038-01-19.

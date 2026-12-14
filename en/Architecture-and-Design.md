@@ -1,6 +1,6 @@
 [[日本語|設計思想とアーキテクチャ]] | **English**
 
-This page explains how Harnavel delivers **Harness Engineering**, **defense-in-depth security**, **lifecycle cost performance**, **AI-agent affinity that extends to the infrastructure**, and **continuous template evolution** as a single integrated architecture.
+This page explains how Harnavel delivers **Harness Engineering**, **defense-in-depth security**, **lifecycle cost performance**, **a user experience that pairs SPA speed with SEO**, **AI-agent affinity that extends to the infrastructure**, and **continuous template evolution** as a single integrated architecture.
 
 ## 1. System overview and four-layer architecture
 
@@ -82,7 +82,23 @@ For indie developers, what matters most is the recurring total cost of running m
 
 *Because actual savings vary by app size and workflow, Harnavel does not claim fixed percentage or dollar reductions for AI, CI, or maintenance.*
 
-## 5. AI-agent affinity — from code to infrastructure
+## 5. User experience — SPA speed and SEO together
+
+Harnavel combines Laravel + Inertia.js with XServer's server performance to deliver both SPA-fast page transitions and correct per-page metadata, without SSR.
+
+| Experience | How it works |
+| --- | --- |
+| **SPA-like navigation** | Only the first visit returns HTML; after that, Inertia.js fetches just the next page's props (JSON) and swaps the page component. Pages never fully reload, so navigation feels like an SPA. Key links such as the sidebar and user menu use `prefetch`, loading the next page's data as soon as the pointer hovers over them |
+| **Per-page metadata (SEO)** | Per-page titles and descriptions are defined in server-side `*PageViewModel` classes and rendered into `<head>` along with canonical links, Open Graph tags, and Twitter cards. On the first visit, Blade writes them into the initial HTML, so search engines and social-media crawlers can read the metadata without running JavaScript. During navigation, the shared `SeoHead` component updates `<head>` from the same server-provided values (Blade and `SeoHead` each fill in defaults such as the canonical link and Open Graph image). The result is SEO close to SSR, without SSR |
+| **Fast server responses** | XServer's Standard plan guarantees CPU and memory resources: 6 virtual CPU cores and 8 GB of memory on servers such as sv13001 and later (guarantees vary by server number, and some servers have 4 cores and 4 GB; see the [server specifications](https://www.xserver.ne.jp/manual/man_server_spec.php)). Storage is NVMe in RAID 10. PHP runs on FastCGI with OPcache, and deployments run `config:cache`, `route:cache`, and `view:cache` to trim Laravel's boot work |
+| **Static asset delivery** | Vite's hashed assets (`/build/assets/`) are cached at Cloudflare's edge and served close to visitors |
+| **Mail without a queue, without the wait** | Shared hosting cannot run persistent queue workers, so mail is sent synchronously within the request. It goes to the same XServer's mail server (SMTP), so for short messages such as email verification, password resets, and security notices, the synchronous wait is barely noticeable |
+
+- **Why no SSR**: SSR needs a persistent Node.js process, which shared hosting cannot run. Harnavel instead renders only the metadata into the initial HTML on the server, securing what SEO needs. Page bodies are rendered with JavaScript, so body indexing relies on crawlers that execute JavaScript, such as Google's.
+- **XServer's speed-up caches stay off**: XServer's server cache (サーバーキャッシュ設定) and X Accelerator (Xアクセラレータ) can answer requests without going through the origin-protection `.htaccess`, so they are turned off ([[Cloudflare Setup|Cloudflare-Setup]]). The speed in the table above comes from server performance, OPcache, Laravel's caches, and Cloudflare's static caching, not from those caches.
+- **Handling heavy work**: Split slow work such as bulk mail or waiting on external APIs so each request finishes quickly, or move it to scheduled runs (cron) ([[Features and Customization|Features-and-Customization]]).
+
+## 6. AI-agent affinity — from code to infrastructure
 
 Harnavel extends what AI agents can work with beyond the repository to the deployment infrastructure itself.
 
@@ -94,7 +110,7 @@ Harnavel extends what AI agents can work with beyond the repository to the deplo
 - **Operational visibility for agents, even on shared hosting**: XServer officially provides an API, a CLI, and an MCP server, so agents can work with logs, cron, databases, mail, domains, SSL, DNS, and more. Harnavel uses them so agents can cross-check the live release, `/up`, XServer error and access logs, and cron without changing anything.
 - **Permissions are bounded by the API key**: Agents receive only a **read-only** API key scoped to the target server. They neither change settings nor deploy: `delivery` deploys with pre-checks, and people change settings ([TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)).
 
-## 6. How this guide relates to the in-repository docs
+## 7. How this guide relates to the in-repository docs
 
 - **This Wiki**: User-facing architecture overview, onboarding steps, operations runbooks, verification checklists, and troubleshooting.
 - **In-repository [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), [`docs/`](https://github.com/lefmarna/harnavel/tree/main/docs), and [`docs/adr/template/`](https://github.com/lefmarna/harnavel/tree/main/docs/adr/template)**: Canonical English references recording design trade-offs (TADRs) and operational facts, read by AI agents and inherited by derived apps.

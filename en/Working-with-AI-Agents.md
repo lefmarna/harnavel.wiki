@@ -153,7 +153,7 @@ When a change turns out to be needed, the agent does not look for another route;
 
 - **Give agents read-only keys only**: The API, CLI, and MCP can also change cron, DNS, SSL, php.ini, and cache settings. A write-capable key lets an agent alter settings Harnavel depends on (caches off, `display_errors = Off`, DNS-validated SSL, cron, and so on).
 - **Leave deployment to `delivery`**: Harnavel deploys through `delivery`, which verifies Cloudflare and origin protection before replacing files. File uploads or direct deployments through the official skills or MCP skip those checks, so do not mix them in.
-- **Why Harnavel does not bundle an MCP server**: The safety boundary is the read-only key scoped to the target server; an MCP server or wrapper would add maintenance without strengthening it. An explicitly invoked skill also keeps operational detail out of ordinary development sessions (TADR-0010). If you use the MCP server personally, use a read-only key as well.
+- **Why Harnavel does not bundle an MCP server**: The safety boundary is the read-only key scoped to the target server; an MCP server or wrapper would add maintenance without strengthening it. An explicitly invoked skill also keeps operational detail out of ordinary development sessions (TADR-0010). If you use the MCP server personally, keep it read-only as well: give the local version a read-only API key, and for the remote version, which uses no API key, choose the "read-only" permission when linking your account.
 - **Rate limits**: The Standard plan allows 60 requests per minute and 10,000 per day (per server account). The skill starts from the smallest query, so ordinary investigations stay well within these limits.
 
 ## Practical tips
