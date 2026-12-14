@@ -55,10 +55,23 @@ Harnavel optimizes costs across hosting, AI token consumption, CI compute, and m
 
 For indie developers, what matters most is the recurring total cost of running multiple apps over time. Harnavel targets XServer shared hosting paired with Cloudflare's free plans.
 
-- **XServer Standard Plan (official specs)**: ¥0 setup fee, **¥990–¥1,320/month** depending on contract term (¥990/mo for 36 months, ¥1,100/mo for 12 months, ¥1,320/mo for 3 months; check [XServer](https://www.xserver.ne.jp/) for current rates and promotions). Includes 500 GB NVMe SSD with **unlimited custom domains, subdomains, and MySQL (MariaDB) databases**.
+- **XServer Standard Plan (official specs)**: ¥0 setup fee, **¥990–¥1,320/month (tax included)** depending on contract term (¥990/mo for 36 months, ¥1,045/mo for 24 months, ¥1,100/mo for 12 months, ¥1,210/mo for 6 months, ¥1,320/mo for 3 months, prepaid for the full term; check [XServer](https://www.xserver.ne.jp/price/) for current rates and promotions). Includes 500 GB NVMe SSD and unmetered transfer.
+- **What the plan covers at no extra charge**: Every XServer feature Harnavel's standard setup relies on is included in the monthly fee, so adding apps or environments adds no host charges.
+
+  | XServer feature | Official spec (Standard) | How Harnavel uses it |
+  | --- | --- | --- |
+  | Custom domain | [Free-for-life domain perk](https://www.xserver.ne.jp/manual/man_order_present_domain.php) (new contracts: 1 domain for 12+ months, 2 for 24+ months; requires auto-renewal; renewals stay free while the server contract is active) | The app's public domain |
+  | Custom domains and subdomains | Unlimited | A domain per app, the Develop environment (`dev.example.com`) |
+  | MySQL (MariaDB) | Unlimited databases and users (5 GB per database guideline) | A separate database and user per app and environment (Develop / Production) |
+  | Free SSL (無料独自SSL) | Free and unlimited | The origin certificate that keeps Cloudflare-to-XServer traffic on Full (strict) |
+  | Mail | Unlimited mail accounts (sending guideline: 1,500/hour, 15,000/day) | SMTP for email verification, password resets, and security notices—no separate email delivery service needed |
+  | Cron | Included | One hourly Laravel scheduler (`schedule:run`) entry per environment |
+  | SSH | Included | rsync deployments and server-side commands from GitHub Actions |
+
+  *The free-domain perk does not apply to contracts shorter than 12 months and covers only certain TLDs; domains beyond the perk or outside those TLDs incur their own registration and renewal fees.*
 - **What "5 GB per database" means**: Per XServer's official documentation, **5 GB per database is a recommended guideline**, not a hard write lock triggered at 5.0 GB. Exceeding it significantly—or generating heavy DB load even below 5 GB—can still trigger shared-host resource throttling.
 - **Cloudflare Free / Zero Trust Free (official specs)**: DNS, static CDN caching, Universal SSL, DDoS protection, Free Managed Ruleset (WAF), and up to 10 active Request Header Transform Rules per zone are included at $0. Zero Trust Free includes **up to 50 users** at $0 and blocks logins beyond 50 rather than auto-billing overages (payment details may be requested during signup without billing).
-- **Illustrative multi-app math**: Running 10 small apps with separate databases on one ~¥1,000/month XServer plan works out to **~¥100/month per app** in shared server cost (domain registration/renewal fees are separate). Unlike per-app PaaS and managed-database billing, adding apps does not linearly multiply fixed infrastructure bills.
+- **Illustrative multi-app math**: Running 10 small apps with separate databases on one ~¥1,000/month XServer plan works out to **~¥100/month per app** in shared server cost (registration/renewal fees for domains outside the perk are separate). Unlike contracting hosting, a managed database, an email delivery service, SSL certificates, and a job scheduler separately for each app, adding apps does not linearly multiply fixed infrastructure bills.
   - *This is an illustrative cost-allocation example, not a guarantee that 10 apps will fit without contention. Actual capacity depends on traffic, DB load, and storage usage.*
 
 ### AI, CI, and development/maintenance costs

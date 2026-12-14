@@ -20,7 +20,7 @@ Canonical design rationale and `delivery` assumptions live in [docs/infrastructu
 - **Cloudflare proxy**: Web DNS records stay Proxied at all times—including during SSL issuance and renewal.
 - **Origin protection**: Cloudflare injects a secret header only on HTTPS requests, and XServer's Apache (`.htaccess`) checks its SHA-1 to reject direct hits with 403 before PHP boots.
 - **Cloudflare Access**: Authenticates human visitors to Develop (and optionally pre-launch Production) via Cloudflare accounts, cleanly separated from origin protection without Basic auth.
-- **Cost**: Uses only Cloudflare Free + Zero Trust Free (up to 50 users; logins beyond 50 are blocked rather than auto-billed; payment details may be requested on activation without billing). XServer hosting and domain fees are separate.
+- **Cost**: Uses only Cloudflare Free + Zero Trust Free (up to 50 users; logins beyond 50 are blocked rather than auto-billed; payment details may be requested on activation without billing). XServer hosting fees, and fees for any domain not covered by XServer's free-domain perk, are separate (see [[Architecture and Design|Architecture-and-Design]] for what the XServer plan includes).
 
 ### Example values used on this page
 
