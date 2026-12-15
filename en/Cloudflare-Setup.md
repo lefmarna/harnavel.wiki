@@ -17,7 +17,7 @@ Canonical design rationale and `delivery` assumptions live in [docs/infrastructu
 | Production (pre-launch) | Required | Required | Optional |
 | Production (public) | Required | Required | Not used, in principle |
 
-- **Cloudflare proxy**: Web DNS records stay Proxied at all times—including during SSL issuance and renewal.
+- **Cloudflare proxy**: Web DNS records stay Proxied at all times, including during SSL issuance and renewal.
 - **Origin protection**: Cloudflare injects a secret header only on HTTPS requests, and XServer's Apache (`.htaccess`) checks its SHA-1 to reject direct hits with 403 before PHP boots.
 - **Cloudflare Access**: Authenticates human visitors to Develop (and optionally pre-launch Production) via Cloudflare accounts, cleanly separated from origin protection without Basic auth.
 - **Cost**: The Cloudflare side uses only Free + Zero Trust Free at no extra cost (free-tier limits and XServer-side costs are in [[Architecture and Design|Architecture-and-Design]]).
@@ -54,7 +54,7 @@ Configure Develop first, finish Develop's initial deployment and [[Verification 
 
 ## 1. Prepare accounts and repository prerequisites
 
-1. **XServer and custom domain**: Have an active XServer plan and a custom domain whose nameservers you can change (no registrar transfer needed). Check for existing DNSSEC—if the command returns a DS record, follow the DNSSEC removal step in step 5:
+1. **XServer and custom domain**: Have an active XServer plan and a custom domain whose nameservers you can change (no registrar transfer needed). Check for existing DNSSEC. If the command returns a DS record, follow the DNSSEC removal step in step 5:
    ```bash
    dig +short DS example.com
    ```
@@ -67,7 +67,7 @@ Configure Develop first, finish Develop's initial deployment and [[Verification 
 
 ### 2-1. Add the domain and subdomain
 
-In 「ドメイン設定」 (domain settings) and 「サブドメイン設定」 (subdomain settings) — 「NS相違」 (nameserver mismatch) is normal with external nameservers:
+In 「ドメイン設定」 (domain settings) and 「サブドメイン設定」 (subdomain settings) (「NS相違」 / nameserver mismatch is normal with external nameservers):
 
 1. Add `example.com` with **「無料独自SSLを利用する」 (use free SSL) unchecked** (SSL is issued via DNS validation in step 6).
 2. Add subdomain `dev` with document root `example.com/public_html/dev.example.com`, also leaving free SSL unchecked.
@@ -126,7 +126,7 @@ Note the two assigned Cloudflare nameservers, and **wait until after step 4 to s
 
 ## 4. Configure SSL/TLS
 
-Encrypt both hops—visitor to Cloudflare (Universal SSL) and Cloudflare to XServer (XServer free SSL):
+Encrypt both hops: visitor to Cloudflare (Universal SSL) and Cloudflare to XServer (XServer free SSL):
 
 | Setting | Screen | Value |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ Encrypt both hops—visitor to Cloudflare (Universal SSL) and Cloudflare to XSer
 | Universal SSL | **SSL/TLS > Edge Certificates** | Enabled (automatic on Free) |
 | Encryption-mode override rules | **Rules > Overview** | None |
 
-- **Why pin Full (strict)**: Flexible sends plain HTTP to XServer and Full skips certificate validation—neither protects the origin secret header. Pin **Custom SSL/TLS** (not "Automatic SSL/TLS") and create no Configuration Rules that lower the mode.
+- **Why pin Full (strict)**: Flexible sends plain HTTP to XServer and Full skips certificate validation, so neither protects the origin secret header. Pin **Custom SSL/TLS** (not "Automatic SSL/TLS") and create no Configuration Rules that lower the mode.
 - **Why Always Use HTTPS**: The secret header is attached only to HTTPS requests, so plain HTTP reaching the origin gets 403 before redirecting.
 - On a new environment, 526 errors until step 6 completes are expected; never disable Proxy or relax the encryption mode.
 

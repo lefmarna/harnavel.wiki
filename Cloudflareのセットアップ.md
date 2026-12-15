@@ -17,7 +17,7 @@
 
 - **Cloudflare Proxy**: Web 用の DNS レコードは SSL 発行・更新を含め常に Proxied を維持します。
 - **オリジン保護**: Cloudflare が HTTPS リクエストにだけ秘密ヘッダーを付与し、XServer の Apache（`.htaccess`）がその SHA-1 を照合して直接アクセスを 403 で拒否します。
-- **Cloudflare Access**: Develop（および公開前の Production）への人間アクセスを Cloudflare アカウントで認証します。オリジン保護と分離しているため、共有ホスティングのまま Basic 認証を使わずに分離運用できます。
+- **Cloudflare Access**: Develop（および公開前の Production）へのアクセスを Cloudflare アカウントで認証します。オリジン保護と分離しているため、共有ホスティングのまま Basic 認証を使わずにアクセス制御できます。
 - **費用**: Cloudflare 側は Free ＋ Zero Trust Free のみで追加費用はかかりません（無料枠の上限と XServer 側の費用は [[設計思想とアーキテクチャ]]）。
 
 ### このページで使う例
@@ -83,7 +83,7 @@ Develop から構築し、Develop の初回デプロイと [[動作確認チェ�
 | 2 | 「Xアクセラレータ」 | OFF |
 | 3 | 「ブラウザキャッシュ設定」 | OFF |
 
-- **サーバーキャッシュと Xアクセラレータ**: `.htaccess` によるアクセス制限を経ずに応答を返しうるため、オリジン保護を有効にするには両方とも必須で OFF にします（サーバーキャッシュを ON にすると Xアクセラレータも ON になるため、サーバーキャッシュから先に OFF にします）。Harnavel の `.htaccess` には `SetEnvIf Request_URI ".*" Ngx_Cache_NoCacheMode` が含まれ、デプロイ後も無効状態を維持します。
+- **サーバーキャッシュと Xアクセラレータ**: `.htaccess` によるアクセス制限を通さずに応答を返すことがあるため、オリジン保護を有効にするには両方とも必須で OFF にします（サーバーキャッシュを ON にすると Xアクセラレータも ON になるため、サーバーキャッシュから先に OFF にします）。Harnavel の `.htaccess` には `SetEnvIf Request_URI ".*" Ngx_Cache_NoCacheMode` が含まれ、デプロイ後も無効状態を維持します。
 - **ブラウザキャッシュ設定**: ON のままだとハッシュの付かない静的ファイル（favicon、OGP 画像等）まで最長 7 日キャッシュされるため OFF にし、キャッシュ制御をアプリと Cloudflare に任せます。
 
 ### 2-3. Cloudflare に移す値を控える
@@ -150,7 +150,7 @@ dig +noall +answer example.com A example.com AAAA example.com MX example.com TXT
 
 Proxy を有効にしたまま、XServer の「他社ネームサーバーでのDNS認証」でオリジン証明書を発行します（Develop `dev.example.com` → Production `example.com` の順）。
 
-1. XServer「SSL設定」で対象ドメイン／サブドメインの「ON」を選び、認証方法に**「他社ネームサーバーでのDNS認証」**を選択します。
+1. XServer「SSL設定」で対象ドメイン／サブドメインの「ON」を選び、認証方法に「**他社ネームサーバーでのDNS認証**」を選択します。
 2. 表示される認証用 DNS レコードを、**複数ある場合はすべて** Cloudflare の **DNS Records** に追加します（Proxy status は CNAME を含め **DNS only**、TTL Auto。ゾーン名 `example.com` の二重付与に注意）。
 3. Cloudflare 権威 DNS と公開リゾルバーの両方から引けることを確認します。
    ```bash

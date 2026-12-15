@@ -1,6 +1,6 @@
 [[日本語|動作確認チェックリスト]] | **English**
 
-Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended—covering settings `delivery` cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
+Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended, covering settings `delivery` cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
 
 If any item fails, check the referenced setup step or diagnose it in [[Troubleshooting]].
 
@@ -174,7 +174,7 @@ Expected: `/.env 403`, `/.htaccess 403`, `/composer.json 404` (files outside `pu
 
 ### 2-9. Only one Access exception exists (dashboard)
 
-Under **Zero Trust > Access controls > Applications**, confirm each Access-protected host has exactly two applications—the whole-host app and `/.well-known/acme-challenge/*`—with no other Bypass or path overrides.
+Under **Zero Trust > Access controls > Applications**, confirm each Access-protected host has exactly two applications (the whole-host app and `/.well-known/acme-challenge/*`), with no other Bypass or path overrides.
 
 ## 3. ACME challenge path
 
@@ -261,7 +261,7 @@ Expected:
 - An asset path (`asset: /build/assets/…js`) is extracted and returns `HTTP/2 200` (or `HTTP/1.1 200`) on both requests (HTML fetch or extraction failures report `NG:`).
 - **Caching behavior**: Under Cloudflare defaults, static extensions such as `.js` are cached when returning `200` with no `Set-Cookie`, no cache-preventing `Cache-Control` (`private`, `no-store`, `no-cache`, `max-age=0`), and no authentication-triggered bypass.
   - **Public Production**: Request #1 shows `cf-cache-status: MISS` (or `HIT` if already warm), and request #2 hitting the same edge node shows `cf-cache-status: HIT` with an `age` header.
-  - **Access-protected environments (Develop, pre-launch Production)**: Access authentication and headers can cause `cf-cache-status` to be `BYPASS` or `DYNAMIC`. As long as the asset returns HTTP `200`, this is expected—do **not** add a Cache Rule solely to force `HIT`.
+  - **Access-protected environments (Develop, pre-launch Production)**: Access authentication and headers can cause `cf-cache-status` to be `BYPASS` or `DYNAMIC`. As long as the asset returns HTTP `200`, this is expected; do **not** add a Cache Rule solely to force `HIT`.
 
 ### 4-2. `/up` and dynamic pages are not cached
 

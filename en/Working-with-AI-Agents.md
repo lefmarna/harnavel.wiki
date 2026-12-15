@@ -39,7 +39,7 @@ Whenever Claude Code, Codex, or Antigravity attempts to end a turn, `scripts/hoo
 Accumulating skills bloats context and degrades quality and token efficiency. `scripts/eval-skill.ts` invokes the `claude` CLI (Claude Code) across disposable worktrees created from `HEAD` to benchmark a skill ("with" vs. "without") on concrete tasks (`static-page`, `slow-mail`, `schedule`, `list-page`; defaults to 3 runs per arm, `--max-budget-usd=10` per run; commit changes before running):
 
 - Compares spec pass/fail, standard check pass/fail, skill invocations, hook rejections, turns, output tokens, USD cost, and runtime.
-- Operationalizes a core Harness Engineering rule: **remove skills that do not improve outcomes, and when both arms fail, add a deterministic check instead of more prose.**
+- Puts a core Harness Engineering rule into practice: **remove skills that do not improve outcomes, and when both arms fail, add a deterministic check instead of more prose.**
 
 ## Bundled skills
 
@@ -86,14 +86,14 @@ For larger features, these skills step through requirements → design → tasks
 /kiro-spec-status <feature>                # progress check
 ```
 
-- Without task numbers, `/kiro-impl` runs in autonomous mode (fresh subagent per sub-task); with task numbers (or on single-agent hosts), it implements in the main context. **By default (`--review required`), it uses an independent `kiro-review` adversarial reviewer subagent on capable hosts—even in manual mode** (falling back to main-context review otherwise); `--review inline` reviews in the parent/main context, and `--review off` skips task-local review.
-- Repeated rejections or blockers escalate to `kiro-debug` (capped at 2 rounds), and `kiro-verify-completion` requires fresh verification evidence before marking tasks done. `/kiro-validate-impl` runs automatically as the final GO/NO-GO gate in autonomous mode and is mandatory before claiming feature completion under `--review off` (see [docs/generated/specs.md](https://github.com/lefmarna/harnavel/blob/main/docs/generated/specs.md)).
+- Without task numbers, `/kiro-impl` runs in autonomous mode (fresh subagent per sub-task); with task numbers (or on single-agent hosts), it implements in the main context. **By default (`--review required`), it uses an independent `kiro-review` subagent on capable hosts, even in manual mode** (falling back to main-context review otherwise); `--review inline` reviews in the parent/main context, and `--review off` skips task-local review.
+- Repeated rejections or blockers escalate to `kiro-debug` (capped at 2 rounds), and `kiro-verify-completion` checks fresh verification output before marking tasks done. `/kiro-validate-impl` runs automatically as the final gate in autonomous mode and is mandatory before finishing a feature under `--review off` (see [docs/generated/specs.md](https://github.com/lefmarna/harnavel/blob/main/docs/generated/specs.md)).
 
 ## Local engineering skills (`mattpocock/skills`, optional)
 
 Project-agnostic engineering skills are kept out of the repository and installed locally from [mattpocock/skills](https://github.com/mattpocock/skills) (optional, though `grill-with-docs` and `domain-modeling` pair naturally with Harnavel's `GLOSSARY.md` and `docs/adr/`, alongside `tdd`, `codebase-design`, and `diagnosing-bugs`).
 
-- **Avoid double registration**: Pick either plugin installation (auto-updating) or file-based installation (manual updates) per agent—never both.
+- **Avoid double registration**: Pick either plugin installation (auto-updating) or file-based installation (manual updates) per agent, never both.
 - **Install globally, not inside the repo**: Because `.agents/skills/` and `.claude/skills/` are synced via `merge-template`, pass `-g` when using `skills.sh`.
 
 ```bash

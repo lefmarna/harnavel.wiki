@@ -36,15 +36,15 @@ In a dedicated worktree, ask an AI agent to run the [`merge-template`](https://g
 
 1. Runs `git pull --no-commit --no-ff template main`, stopping before committing even if there are no conflicts.
 2. Resolves conflicts according to the ownership groups above.
-3. Audits `README.md`, dependency manifests, UI-bound E2E tests, and Cloudflare / deployment files—including cleanly merged files—and checks for leftover paths deleted upstream.
+3. Audits `README.md`, dependency manifests, UI-bound E2E tests, and Cloudflare / deployment files (including cleanly merged files) and checks for leftover paths deleted upstream.
 4. Runs checks and stops with changes staged for human review before committing.
 
 Key details handled by the skill:
 
 - **`README.md`**: Derived apps use a scaffold where only the bodies of `app:overview`, `app:development`, and `app:notices` are app-owned; text outside those markers tracks the scaffold, and `README.en.md` is deleted.
 - **Dependencies**: Shared version constraints come from the template, while lockfiles remain app-owned; template lockfiles are never copied verbatim.
-- **Calibration points**: Places where shared tests reference app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `EXCLUDED_PAGES` in `e2e/page-coverage.ts`, `tests/Pest.php`, `tests/Feature/SeoMetaContractTest.php`, etc.) keep the app's values.
-- **UI-bound E2E tests**: Shared E2E specs tied to screen layout (such as `e2e/tests/accessible-names-*.spec.ts`) are retained for **UI rendered before the pull or newly added by the merge**, then kept (adjusting wording if needed), adapted, or removed to match the derived app—so any regression that drops existing UI still fails its test instead of being skipped.
+- **App-specific adjustment points**: Places where shared tests reference app pages (`home` in `config/fortify.php`, `e2e/support/auth.ts`, `EXCLUDED_PAGES` in `e2e/page-coverage.ts`, `tests/Pest.php`, `tests/Feature/SeoMetaContractTest.php`, etc.) keep the app's values.
+- **UI-bound E2E tests**: Shared E2E specs tied to screen layout (such as `e2e/tests/accessible-names-*.spec.ts`) are retained for **UI rendered before the pull or newly added by the merge**, then kept (adjusting wording if needed), adapted, or removed to match the derived app so any regression that drops existing UI still fails its test instead of being skipped.
 - **Migrations**: If the template squashes migrations, apps with an existing production database retain already-applied migrations.
 - **Bundled skills**: Both `.agents/skills/` and `.claude/skills/` stay byte-identical to the template (whitespace-only drift is detected and restored).
 
@@ -61,7 +61,7 @@ If a merge touches `delivery.yml`, `.htaccess`, `.htaccess.develop`, `public/.ht
 
 When a derived app develops a reusable improvement, promote it into the template:
 
-- **If you maintain your own template fork**: run the [`absorb-from-apps`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/absorb-from-apps/SKILL.md) skill in the template repository. Its inventory script (`.agents/skills/absorb-from-apps/scripts/inventory.mjs`) automatically surfaces drift on shared paths (`trackedDrift`) and recurring additions across apps (`samePath` / `sameContent`), letting you adopt the cleanest design by quality rather than majority vote. Commit harness or skill changes before benchmarking them with `scripts/eval-skill.ts` ([[Working with AI Agents|Working-with-AI-Agents]]). Then converge each derived app via `merge-template`.
+- **If you maintain your own template fork**: run the [`absorb-from-apps`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/absorb-from-apps/SKILL.md) skill in the template repository. Its inventory script (`.agents/skills/absorb-from-apps/scripts/inventory.mjs`) automatically surfaces drift on shared paths (`trackedDrift`) and recurring additions across apps (`samePath` / `sameContent`), letting you adopt the cleanest design by quality rather than majority vote. Commit harness or skill changes before benchmarking them with `scripts/eval-skill.ts` ([[Working with AI Agents|Working-with-AI-Agents]]). Then sync each derived app via `merge-template`.
 - **To propose changes upstream to Harnavel**: open an [issue](https://github.com/lefmarna/harnavel/issues) or pull request (note that adoption is not guaranteed, as Harnavel is the author's personal foundation).
 
 ## Laravel and toolchain upgrades

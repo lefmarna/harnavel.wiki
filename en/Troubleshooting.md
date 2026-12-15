@@ -70,7 +70,7 @@ Hooks are not configured in this checkout. Run `mise run setup` (or `pnpm instal
 
 Larastan enforces Harnavel's logging and module boundaries statically ([[Testing and Quality|Testing-and-Quality]]):
 
-- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the first argument to `Log::*()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`—log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
+- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the first argument to `Log::*()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`; log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
 - **`app.repositoryOwnedModel` (repository boundary)**: Any model with a `<Model>RepositoryContract` (such as `User`) must be read and written through that Contract outside `App\Models`, `App\Repositories`, `Database`, `Tests`, and migrations ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)).
 
 ### The AI agent's end-of-turn hook stops with unresolved failures
@@ -268,7 +268,7 @@ When [[Verification Checklist|Verification-Checklist]] 3-2 prints `NG:`, diagnos
 - **`403`**: probe placed inside `public/` instead of directly under the deploy directory, outdated `.htaccess` without the ACME exemption, or blocked by a Cloudflare WAF custom rule / XServer 「WAF設定」 / 「アクセス制限」.
 - **`404`**: file missing; confirm `delivery.yml` keeps `--exclude='/.well-known/acme-challenge/'`.
 - **Redirected to another host or URL**: verify `.htaccess` rule ordering and ensure XServer's 「サイト転送設定」 is unused.
-- **`526`**: origin certificate already expired; HTTP-01 cannot renew it—reissue via DNS validation.
+- **`526`**: origin certificate already expired; HTTP-01 cannot renew it, so reissue via DNS validation.
 - **`cf-cache-status` is `HIT` etc.**: remove the rule caching this path.
 - **Status 200 and matching URL, yet `NG`**: response body did not match `$probe` byte for byte (an error page or extra output was returned).
 

@@ -214,7 +214,7 @@ XServer shares cron memos across the account; prefix each memo with app and envi
 
 ### Error detection and investigation
 
-- With `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` set, 500 errors and rate-limit bursts alert Discord (`request_id`, exception class, and location only—never exception messages).
+- With `ERROR_NOTIFIER_DISCORD_WEBHOOK_URL` set, 500 errors and rate-limit bursts alert Discord (`request_id`, exception class, and location only; never exception messages).
 - Application logs live in `storage/logs/laravel-<date>.log` and correlate via `request_id` (unhandled exception messages stay in server logs, so review excerpts before sharing externally). App logs record real visitor IPs; XServer's access log records Cloudflare edge IPs (expected).
 - Ask an agent to run `runtime-investigate` for read-only inspection of the live release, `/up`, XServer logs, and cron using an XServer read-only API key and the XServer CLI (`xserver` command). To issue the key and install the CLI, see "Working with the deployment target XServer" in [[Working with AI Agents|Working-with-AI-Agents]].
 
@@ -238,7 +238,7 @@ for host in example.com www.example.com dev.example.com; do
 done
 ```
 
-If expiry does not advance or a failure email arrives, follow "SSL auto-renewal fails" in [[Troubleshooting]]. If expired or manual 「更新」 fails, reissue via DNS validation—**never switching Proxy to DNS only or lowering SSL/TLS mode**:
+If expiry does not advance or a failure email arrives, follow "SSL auto-renewal fails" in [[Troubleshooting]]. If expired or manual 「更新」 fails, reissue via DNS validation **without switching Proxy to DNS only or lowering SSL/TLS mode**:
 
 1. Turn free SSL OFF for the host in XServer's 「SSL設定」 (do this during low traffic if still valid, as serving stops for up to an hour).
 2. Reissue via 「他社ネームサーバーでのDNS認証」 per step 6 of [[Cloudflare Setup|Cloudflare-Setup]], replacing DNS validation records with newly shown values.

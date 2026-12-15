@@ -1,10 +1,10 @@
 [[日本語|設計思想とアーキテクチャ]] | **English**
 
-This page explains how Harnavel delivers **Harness Engineering**, **defense-in-depth security**, **lifecycle cost performance**, **a user experience that pairs SPA speed with SEO**, **AI-agent affinity that extends to the infrastructure**, and **continuous template evolution** as a single integrated architecture.
+This page explains Harnavel's architecture and design choices: Harness Engineering backed by deterministic checks, defense-in-depth security, lifecycle cost, pairing SPA speed with SEO, AI-agent integration down to XServer, and continuous template improvement.
 
 ## 1. System overview and four-layer architecture
 
-Harnavel is built as a **Software Factory** combining four cooperating layers: an **Inner Loop** for fast local iteration, an AI-agent **Harness**, an **Outer Loop** for CI/CD and operations, and a **Template Evolution Loop** that improves the foundation across derived apps.
+Harnavel is built as a **Software Factory** combining four cooperating layers: an **Inner Loop** for fast local iteration, an AI-agent **Harness**, an **Outer Loop** for CI/CD and operations, and **Continuous Template Improvement** for strengthening the shared foundation across derived apps.
 
 ![Harnavel System Architecture Overview](images/system-architecture-en.png)
 
@@ -15,18 +15,18 @@ Harnavel is built as a **Software Factory** combining four cooperating layers: a
 | Layer | Role | Concrete mechanisms | Details |
 | --- | --- | --- | --- |
 | **Inner Loop** | Fast, deterministic feedback during local coding and agent turns | Per-worktree Docker & DB isolation, `mise` tasks, test-first Pest / Playwright / `vp test`, PHPStan `level: max` + custom rules, scoped mutation testing, `laravel/pao` compact output, end-of-turn & pre-commit hooks | [Development Environment](https://github.com/lefmarna/harnavel/wiki/Development-Environment) · [Testing and Quality](https://github.com/lefmarna/harnavel/wiki/Testing-and-Quality) |
-| **Harness** | Keeps agent decisions and checks disciplined without re-prompting | Minimal context (`AGENTS.md`, `GLOSSARY.md`, TADRs, pruned `docs/generated/boost.md`), Laravel Boost MCP, shared skills, Kiro spec-driven development, A/B skill evaluation | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
+| **Harness** | Enforces project rules and checks without re-prompting | Minimal context (`AGENTS.md`, `GLOSSARY.md`, TADRs, pruned `docs/generated/boost.md`), Laravel Boost MCP, shared skills, Kiro spec-driven development, A/B skill evaluation | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
 | **Outer Loop** | Continuous QA across PRs, release gates, remediation, and live observability | GitHub Actions (`quality`, 3-shard `mutation`, pre-verified `delivery`, `security` / `security-fix`, `branch-cleanup`), optional CircleCI + GCS offload, Mend Renovate, Discord alerts, `runtime-investigate` | [Testing and Quality](https://github.com/lefmarna/harnavel/wiki/Testing-and-Quality) · [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
-| **Template Evolution Loop** | Evolves shared infrastructure across derived apps | Three-tier ownership ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)), `project-docs-init`, `merge-template`, `absorb-from-apps`, `update-laravel-packages` | [Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template) |
+| **Continuous Template Improvement** | Improves shared infrastructure across derived apps | Three-tier ownership ([TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md)), `project-docs-init`, `merge-template`, `absorb-from-apps`, `update-laravel-packages` | [Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template) |
 
-## 2. Harness Engineering — bounding non-determinism with deterministic checks
+## 2. Harness Engineering: bounding non-determinism with deterministic checks
 
-PHP is dynamically typed, and AI agent output varies across runs. Rather than repeating prose guidelines in prompts, Harnavel moves **every mechanically checkable invariant into deterministic verification**.
+PHP is dynamically typed, and AI agent output is non-deterministic across runs. Instead of repeating prose guidelines in prompts, Harnavel moves **every mechanically checkable rule into deterministic verification**.
 
 - **Enforcing project-specific design rules**: Beyond standard linting, custom PHPStan `level: max` rules block sensitive keys or `$e->getMessage()` in `Log::*()` calls (`LogContextRule`) and reject direct model queries bypassing repositories (`RepositoryOwnedModelRule`). Architecture and contract tests enforce shared-hosting constraints (no `ShouldQueue`, minute-zero schedules), write-route protection, and Year-2038 safety (no `timestamp` columns). Every Playwright E2E test automatically fails on uncaught JS errors or CSP violations, and full runs enforce Inertia page coverage across `resources/js/pages`.
 - **Tests as executable specs with verified strength**: Behavior changes start with failing tests and keep only durable specs. Deterministic business-logic classes opt into 100% mutation testing via `mutates()` to prevent weak assertions.
 - **Minimal context and low-noise feedback loops**: `AGENTS.md` stays around a dozen lines and `config/boost.php` prunes conflicting or duplicate generated guidelines. `laravel/pao` and the end-of-turn verification hook (`stop-verify.mjs`, capped at 3 blocks) let agents self-correct with minimal token overhead.
-- **Isolated parallelism and empirical skill benchmarking**: Per-worktree containers, databases, and ports keep concurrent agents from colliding, while `scripts/eval-skill.ts` runs A/B benchmarks ("with" vs. "without" a skill) in disposable worktrees—dropping skills that make no difference and replacing recurring failures with deterministic checks.
+- **Isolated parallelism and empirical skill benchmarking**: Per-worktree containers, databases, and ports keep concurrent agents from colliding, while `scripts/eval-skill.ts` runs A/B benchmarks ("with" vs. "without" a skill) in disposable worktrees, dropping skills that make no difference and replacing recurring failures with deterministic checks.
 
 > **Scope and limits of automated guarantees**
 > A harness does not make AI output deterministic, turn PHP into a statically typed language, or guarantee zero bugs or vulnerabilities. Direct human review remains essential for security design, migrations, concurrency, side effects, and delivery/gate changes ([docs/testing-as-spec.md](https://github.com/lefmarna/harnavel/blob/main/docs/testing-as-spec.md)). Likewise, the 100% mutation threshold applies only to classes explicitly opted in with `mutates()`.
@@ -47,9 +47,9 @@ Shared hosting lacks network-level access controls and resident processes. Harna
 - **Verified automatically**: Write-route auth/throttle coverage (`RouteProtectionTest`), security headers, boot guards, history encryption, and session revocation tests; CSP violation checks in every Playwright E2E test; explicit `Log::*()` hygiene (`LogContextRule`); ratcheted dependency audits; and `delivery` pre-flight checks on `HEALTHCHECK_URL`'s host (direct 403, Access redirect, HTTPS secret delivery, uncached `/up`).
 - **Requires manual verification or routine operation**: `Full (strict)` vs. `Full` mode and absence of mode-lowering rules, `Always Use HTTPS` behind Access, visitor IP settings (`Pseudo IPv4`, `Remove visitor IP headers`), `Bot Fight Mode`, alternate hosts such as `www`, ACME path verification and origin SSL expiry monitoring / DNS-validation recovery, Service Token expiry and Proxy Secret rotation, and human security review of application logic ([[Verification Checklist|Verification-Checklist]], [[Deployment and Operations|Deployment-and-Operations]]).
 
-## 4. Lifecycle cost performance
+## 4. Cost across development and operations
 
-Harnavel optimizes costs across hosting, AI token consumption, CI compute, and multi-app maintenance—not just monthly server rent.
+Harnavel keeps costs low across hosting, AI token consumption, CI compute, and multi-app maintenance, not just monthly server rent.
 
 ### Infrastructure costs (multi-app economics)
 
@@ -64,7 +64,7 @@ For indie developers, what matters most is the recurring total cost of running m
   | Custom domains and subdomains | Unlimited | A domain per app, the Develop environment (`dev.example.com`) |
   | MySQL (MariaDB) | Unlimited databases and users (5 GB per database is a guideline, not a hard write lock; significant overuse or heavy load can trigger resource throttling) | A separate database and user per app and environment (Develop / Production) |
   | Free SSL (無料独自SSL) | Free and unlimited | The origin certificate that keeps Cloudflare-to-XServer traffic on Full (strict) |
-  | Mail | Unlimited mail accounts (sending guideline: 1,500/hour, 15,000/day) | SMTP for email verification, password resets, and security notices—no separate email delivery service needed |
+  | Mail | Unlimited mail accounts (sending guideline: 1,500/hour, 15,000/day) | SMTP for email verification, password resets, and security notices, with no separate email delivery service needed |
   | Cron | Included | One hourly Laravel scheduler (`schedule:run`) entry per environment |
   | SSH | Included | rsync deployments and server-side commands from GitHub Actions |
 
@@ -80,7 +80,7 @@ For indie developers, what matters most is the recurring total cost of running m
 
 *Because actual savings vary by app size and workflow, Harnavel does not claim fixed percentage or dollar reductions for AI, CI, or maintenance.*
 
-## 5. User experience — SPA speed and SEO together
+## 5. User experience: SPA speed and SEO together
 
 Harnavel combines Laravel + Inertia.js with XServer's server performance to deliver both SPA-fast page transitions and correct per-page metadata, without SSR.
 
@@ -96,7 +96,7 @@ Harnavel combines Laravel + Inertia.js with XServer's server performance to deli
 - **XServer's speed-up caches stay off**: XServer's server cache (サーバーキャッシュ設定) and X Accelerator (Xアクセラレータ) can answer requests without going through the origin-protection `.htaccess`, so they are turned off ([[Cloudflare Setup|Cloudflare-Setup]]). The speed in the table above comes from server performance, OPcache, Laravel's caches, and Cloudflare's static caching, not from those caches.
 - **Handling heavy work**: Split slow work such as bulk mail or waiting on external APIs so each request finishes quickly, or move it to scheduled runs (cron) ([[Features and Customization|Features-and-Customization]]).
 
-## 6. AI-agent affinity — from code to infrastructure
+## 6. AI-agent affinity: from code to infrastructure
 
 Harnavel extends what AI agents can work with beyond the repository to the deployment infrastructure itself.
 

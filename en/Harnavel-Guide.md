@@ -2,16 +2,16 @@
 
 **Build with AI agents. Run multiple apps safely at low cost.**
 
-Harnavel is a **shared Laravel 13 + Inertia React foundation** integrating an AI-agent harness, deterministic quality gates, defense-in-depth security, and pre-verified Cloudflare + XServer operations. Rather than a starter kit you copy once and leave behind, it is built for continuously developing and operating multiple applications (**derived apps**).
+Harnavel is a **shared Laravel 13 + Inertia React foundation** integrating an AI-agent harness, deterministic quality gates, defense-in-depth security, and pre-verified Cloudflare + XServer operations. It is built for continuously developing and operating multiple applications (**derived apps**), not copying once and leaving behind.
 
 > UI copy, code comments, and the root README are in Japanese, targeting [XServer](https://www.xserver.ne.jp/) (a Japanese shared-hosting service) behind Cloudflare. In-repository docs and ADRs are in English.
 
 ## Core strengths
 
-- **Harness Engineering**: Bounds non-deterministic AI output and dynamic typing with deterministic checks—strict static analysis with custom rules, architecture and contract tests, mutation testing, automatic E2E screen coverage, and an end-of-turn verification hook. *(Does not guarantee zero bugs; human review remains essential.)*
+- **Harness Engineering**: Bounds non-deterministic AI output and dynamic typing with deterministic checks: strict static analysis with custom rules, architecture and contract tests, mutation testing, automatic E2E screen coverage, and an end-of-turn verification hook. *(Does not guarantee zero bugs; human review remains essential.)*
 - **A fast user experience that is also strong on SEO**: Pairs SPA-like navigation through Inertia.js with per-page metadata rendered on the server, achieving SEO close to SSR without SSR.
 - **AI agents reach the infrastructure too**: XServer officially provides an API, a CLI, and an MCP server, and the bundled `runtime-investigate` skill lets the same agent take you from local implementation to production incident investigation.
-- **Defense-in-depth security**: Combines Cloudflare WAF, DDoS protection, and Access with Apache-level origin protection and Laravel-level passkeys, session revocation, strict CSP, rate limits, and daily vulnerability remediation—all on shared hosting.
+- **Defense-in-depth security**: Combines Cloudflare WAF, DDoS protection, and Access with Apache-level origin protection and Laravel-level passkeys, session revocation, strict CSP, rate limits, and daily vulnerability remediation on shared hosting.
 - **Lifecycle cost performance**: One ~¥1,000/month XServer plan plus Cloudflare's free tiers hosts multiple apps with separate databases (e.g., ~¥100/month per app across 10 apps), and the design also curbs AI, CI, and maintenance costs.
 - **A foundation that evolves**: Three-tier ownership lets template upgrades flow into derived apps and reusable improvements flow back into the template.
 
