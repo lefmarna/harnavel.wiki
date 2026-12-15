@@ -8,7 +8,7 @@ This page details Harnavel's built-in AI-agent **Harness**: supported agents, La
 | --- | --- |
 | Claude Code | `.claude/settings.json` (hook, MCP enablement), `.claude/skills/`, `.mcp.json` |
 | Codex | `.codex/config.toml` (hook, MCP), `.codex/agents/` (`explorer`, `spec-reviewer` subagents), `.agents/skills/` |
-| Antigravity / Gemini | `.gemini/settings.json`, `.agents/mcp_config.json`, `.agents/hooks.json`, `.agents/skills/` |
+| Antigravity | `.agents/mcp_config.json`, `.agents/hooks.json`, `.agents/skills/` |
 
 Every agent starts from [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), which condenses core rules (run PHP in Docker, start behavior changes with failing tests, run scoped mutation testing on changed `mutates()` classes, keep only durable specs and essential comments) into roughly a dozen lines.
 
@@ -32,7 +32,7 @@ Whenever Claude Code, Codex, or Antigravity attempts to end a turn, `scripts/hoo
 
 ### Low-noise agent output (`laravel/pao` and `--format=agent`)
 
-`mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`, `GEMINI_CLI`) into the `app` container so `laravel/pao` automatically compacts Pest and Larastan output. Pint likewise runs with `--format=agent` so only actionable edits appear.
+`mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`) into the `app` container so `laravel/pao` automatically compacts Pest and Larastan output. Pint likewise runs with `--format=agent` so only actionable edits appear.
 
 ### Skill evaluation harness (`scripts/eval-skill.ts`)
 
@@ -103,10 +103,6 @@ claude plugin install mattpocock-skills@claude-plugins-official
 # Codex (plugin, auto-updates at startup)
 codex plugin marketplace add mattpocock/skills
 codex plugin add mattpocock-skills@mattpocock
-
-# Gemini CLI (manual updates)
-gemini skills install https://github.com/mattpocock/skills.git --path skills/engineering
-gemini skills install https://github.com/mattpocock/skills.git --path skills/productivity
 
 # Antigravity / other agents (skills.sh, user-global, Node.js 22.20+)
 npx skills@latest add mattpocock/skills -g    # update with: npx skills@latest update -g

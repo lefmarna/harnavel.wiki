@@ -102,7 +102,7 @@ Harnavel extends what AI agents can work with beyond the repository to the deplo
 
 | Scope | What agents can use | Details |
 | --- | --- | --- |
-| **Code and local environment** | Configuration for Claude Code, Codex, and Antigravity / Gemini, Laravel Boost MCP (version-matched documentation search and DB schema inspection), the end-of-turn hook, and bundled skills | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
+| **Code and local environment** | Configuration for Claude Code, Codex, and Antigravity, Laravel Boost MCP (version-matched documentation search and DB schema inspection), the end-of-turn hook, and bundled skills | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
 | **Deployment target (XServer)** | XServer's official API, CLI (`xserver-cli`), MCP server, and agent skills; Harnavel bundles the `runtime-investigate` skill, which inspects live environments with a read-only API key and the CLI | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
 
 - **Operational visibility for agents, even on shared hosting**: XServer officially provides an API, a CLI, and an MCP server, so agents can work with logs, cron, databases, mail, domains, SSL, DNS, and more. Harnavel uses them so agents can cross-check the live release, `/up`, XServer error and access logs, and cron without changing anything.

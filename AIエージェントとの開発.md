@@ -8,7 +8,7 @@
 | --- | --- |
 | Claude Code | `.claude/settings.json`（フック・MCP 有効化）、`.claude/skills/`、`.mcp.json` |
 | Codex | `.codex/config.toml`（フック・MCP）、`.codex/agents/`（`explorer`・`spec-reviewer` サブエージェント）、`.agents/skills/` |
-| Antigravity / Gemini | `.gemini/settings.json`、`.agents/mcp_config.json`、`.agents/hooks.json`、`.agents/skills/` |
+| Antigravity | `.agents/mcp_config.json`、`.agents/hooks.json`、`.agents/skills/` |
 
 いずれのエージェントも、まず [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md) を起点に読み込みます。PHP はコンテナで実行する、振る舞いの変更は失敗するテストから始める、変更した `mutates()` 対象クラスは局所的にミューテーションテストを回す、といった中核ルールを十数行に凝縮しています。
 
@@ -32,7 +32,7 @@
 
 ### 低ノイズ出力（`laravel/pao` と `--format=agent`）
 
-`mise.toml` がエージェント環境変数（`AI_AGENT`・`CLAUDECODE`・`CODEX_THREAD_ID`・`ANTIGRAVITY_AGENT`・`GEMINI_CLI`）を `app` コンテナへ引き継ぎ、`laravel/pao` によって Pest と Larastan の出力を自動で要約します。Pint も `--format=agent` で実行し、修正箇所だけを簡潔に伝えます。
+`mise.toml` がエージェント環境変数（`AI_AGENT`・`CLAUDECODE`・`CODEX_THREAD_ID`・`ANTIGRAVITY_AGENT`）を `app` コンテナへ引き継ぎ、`laravel/pao` によって Pest と Larastan の出力を自動で要約します。Pint も `--format=agent` で実行し、修正箇所だけを簡潔に伝えます。
 
 ### スキル評価ハーネス（`scripts/eval-skill.ts`）
 
@@ -103,10 +103,6 @@ claude plugin install mattpocock-skills@claude-plugins-official
 # Codex（プラグイン・起動時自動更新）
 codex plugin marketplace add mattpocock/skills
 codex plugin add mattpocock-skills@mattpocock
-
-# Gemini CLI（手動更新）
-gemini skills install https://github.com/mattpocock/skills.git --path skills/engineering
-gemini skills install https://github.com/mattpocock/skills.git --path skills/productivity
 
 # Antigravity や他エージェント（skills.sh・グローバル導入・Node.js 22.20 以上）
 npx skills@latest add mattpocock/skills -g    # 更新は npx skills@latest update -g
