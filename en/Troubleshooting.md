@@ -52,6 +52,14 @@ Vite is already running in this worktree (E2E tests also start it). Never run tw
 
 Regenerate with `mise run wayfinder` (`pnpm dev` regenerates automatically while running).
 
+### TypeScript types do not match updated ViewModels or shared props
+
+Regenerate `resources/js/types/page-props.ts` with `mise run page-props`. If two ViewModels in different directories produce the same type name, rename one of the classes.
+
+### `pnpm unused:check` (Knip) fails
+
+Remove the unused file or dependency, or add it to `entry` in `knip.jsonc` if it is a shared UI component or a directly invoked script.
+
 ### An added `<script>` does not execute
 
 The CSP blocks scripts without a nonce. Add `nonce="{{ Vite::cspNonce() }}"` ([[Features and Customization|Features-and-Customization]]).
@@ -66,12 +74,13 @@ Pre-commit hooks run inside the `app` container. Start containers with `mise run
 
 Hooks are not configured in this checkout. Run `mise run setup` (or `pnpm install`).
 
-### Custom PHPStan rule failures (`app.logContext` / `app.repositoryOwnedModel`)
+### Custom PHPStan rule failures (`app.logContext` / `app.queuedMail` / `app.repositoryOwnedModel`)
 
-Larastan enforces Harnavel's logging and module boundaries statically ([[Testing and Quality|Testing-and-Quality]]):
+Larastan enforces Harnavel's logging, shared-hosting, and module-boundary rules statically ([[Testing and Quality|Testing-and-Quality]]):
 
-- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the first argument to `Log::*()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`; log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
-- **`app.repositoryOwnedModel` (repository boundary)**: Any model with a `<Model>RepositoryContract` (such as `User`) must be read and written through that Contract outside `App\Models`, `App\Repositories`, `Database`, `Tests`, and migrations ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)).
+- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the message to `Log::*()`, `LoggerInterface`, or `logger()` / `info()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`; log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
+- **`app.queuedMail` (no queued mail)**: Shared hosting has no queue worker, so `Mail::queue()`, `later()`, etc. are prohibited. Send post-response mail via `send()` inside `defer()` ([docs/infrastructure.md](https://github.com/lefmarna/harnavel/blob/main/docs/infrastructure.md)).
+- **`app.repositoryOwnedModel` (repository boundary)**: Any model with a `<Model>RepositoryContract` (such as `User`) must be read and written through that Contract—neither via direct Eloquent calls nor via `DB::table()` queries—outside `App\Models`, `App\Repositories`, `Database`, `Tests`, and migrations ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)).
 
 ### The AI agent's end-of-turn hook stops with unresolved failures
 

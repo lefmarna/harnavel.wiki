@@ -86,6 +86,7 @@ Routine tasks live under `mise run <task>` (`mise tasks` lists all tasks). See [
 | `mise run route` | Lists routes |
 | `mise run clear` | Clears application caches |
 | `mise run wayfinder` | Regenerates typed TypeScript route and action helpers |
+| `mise run page-props` | Regenerates Inertia props TypeScript types (`resources/js/types/page-props.ts`) |
 | `mise run composer:install` / `composer:update` | Runs Composer inside the container |
 
 Run other Artisan commands via `docker compose exec app php artisan …`.
@@ -97,7 +98,7 @@ Run other Artisan commands via `docker compose exec app php artisan …`.
 | `pnpm dev` | Starts the Vite dev server (HMR) |
 | `mise run assets` | Builds production assets and removes a stale `public/hot` left by a stopped Vite |
 | `pnpm fix` | Runs Oxlint auto-fixes and Oxfmt formatting |
-| `pnpm lint:check` / `types:check` / `format:check` | Checks lint, TypeScript types, and formatting |
+| `pnpm lint:check` / `types:check` / `unused:check` / `format:check` | Checks lint, TypeScript types, unused files/dependencies (Knip), and formatting |
 
 Never run two Vite servers in the same worktree (stopping one deletes `public/hot` and breaks the other). If pages look broken after stopping Vite, run `mise run assets`.
 
@@ -106,7 +107,7 @@ Never run two Vite servers in the same worktree (stopping one deletes `public/ho
 `pnpm install` (included in `mise run setup`) configures Vite+ Git hooks (`.vite-hooks/pre-commit`) that run on every commit:
 
 1. **Staged-file fixes and formatting**: Wayfinder regeneration and Pint (`--format=agent`) for PHP; Oxlint and Oxfmt for JS / TS / CSS / Markdown and config files.
-2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), unit tests (`test:unit` / `vp test`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks stay read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
+2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), unused checks (`unused:check`), unit tests (`test:unit` / `vp test`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks stay read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
 
 PHP checks run inside the `app` container, so keep containers running when committing. Although `core.hooksPath` is shared across worktrees, hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
 

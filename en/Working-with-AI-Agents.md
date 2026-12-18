@@ -1,6 +1,6 @@
 [[日本語|AIエージェントとの開発]] | **English**
 
-This page details Harnavel's built-in AI-agent **Harness**: supported agents, Laravel Boost MCP, the end-of-turn verification hook, low-noise output, shared skills, spec-driven development, empirical skill evaluation, and using the deployment target XServer's API, CLI, and MCP. (For the overarching design rationale and limits of automated guarantees, see [[Architecture and Design|Architecture-and-Design]].)
+This page details Harnavel's built-in AI-agent **Harness**: supported agents, Laravel Boost MCP, the end-of-turn verification hook, low-noise output, shared skills, spec-driven development, empirical skill and guideline evaluation, and using the deployment target XServer's API, CLI, and MCP. (For the overarching design rationale and limits of automated guarantees, see [[Architecture and Design|Architecture-and-Design]].)
 
 ## Supported agents and entry point
 
@@ -10,7 +10,7 @@ This page details Harnavel's built-in AI-agent **Harness**: supported agents, La
 | Codex | `.codex/config.toml` (hook, MCP), `.codex/agents/` (`explorer`, `spec-reviewer` subagents), `.agents/skills/` |
 | Antigravity | `.agents/mcp_config.json`, `.agents/hooks.json`, `.agents/skills/` |
 
-Every agent starts from [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), which condenses core rules (run PHP in Docker, start behavior changes with failing tests, run scoped mutation testing on changed `mutates()` classes, keep only durable specs and essential comments) into roughly a dozen lines.
+Every agent starts from [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), which condenses core rules (run PHP in Docker, start behavior changes with failing tests, run `mise run mutate:changed` after touching `mutates()` classes or their specs, keep only durable specs and essential comments) into roughly a dozen lines.
 
 ## Built-in verification and context mechanisms
 
@@ -25,7 +25,7 @@ Generated guidelines live in `docs/generated/boost.md`, with `config/boost.php` 
 Whenever Claude Code, Codex, or Antigravity attempts to end a turn, `scripts/hooks/stop-verify.mjs` runs automatically:
 
 1. **Auto-format and safe fixes**: Runs `vendor/bin/pint --format=agent` on changed PHP files, Oxlint safe fixes on JS / TS, and Oxfmt on configs, CSS, Markdown, and source files.
-2. **File-type-gated parallel verification**: Based on changed file types, runs Oxlint (`lint:check` / `vp lint`), Oxfmt check, TypeScript (`types:check`), unit tests (`test:unit` / `vp test`), Markdown link checks (`lint:docs`), Larastan (`composer analyse`), and **affected Pest tests (`vendor/bin/pest --tia --compact`)** in parallel.
+2. **File-type-gated parallel verification**: Based on changed file types, runs Oxlint (`lint:check` / `vp lint`), Oxfmt check, TypeScript (`types:check`), Knip (`unused:check`), unit tests (`test:unit` / `vp test`), Markdown link checks (`lint:docs`), Larastan (`composer analyse`), and **affected Pest tests (`vendor/bin/pest --tia --compact`)** in parallel.
    - Pest runs through `scripts/run-pest-locked.sh` with per-worktree locking; if another Pest process holds the lock (exit code 75), the hook skips only the affected-test step.
    - If PHP files changed while the `app` container is stopped, the hook blocks once to remind the agent to start it with `mise run up`.
 3. **Bounded feedback loop**: Each failure is trimmed to its first 40 lines. To prevent infinite loops on unfixable issues, **blocking is capped at 3 consecutive verification failures**; on the 4th attempt, the hook deletes the counter and permits stopping (sending remaining failures in `systemMessage` for Claude Code and Codex, or empty JSON `{}` for Antigravity, which has no message field; the counter resets on stop allowance, passing checks, or cleared changes, so the next stop request in the same session starts counting from 1 again).
@@ -34,12 +34,12 @@ Whenever Claude Code, Codex, or Antigravity attempts to end a turn, `scripts/hoo
 
 `mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`) into the `app` container so `laravel/pao` automatically compacts Pest and Larastan output. Pint likewise runs with `--format=agent` so only actionable edits appear.
 
-### Skill evaluation harness (`scripts/eval-skill.ts`)
+### Skill and guideline evaluation harness (`scripts/eval-skill.ts`)
 
-Accumulating skills bloats context and degrades quality and token efficiency. `scripts/eval-skill.ts` invokes the `claude` CLI (Claude Code) across disposable worktrees created from `HEAD` to benchmark a skill ("with" vs. "without") on concrete tasks (`static-page`, `slow-mail`, `schedule`, `list-page`; defaults to 3 runs per arm, `--max-budget-usd=10` per run; commit changes before running):
+Accumulating skills and guidelines bloats context and degrades quality and token efficiency. `scripts/eval-skill.ts` invokes the `claude` CLI (Claude Code) across disposable worktrees created from `HEAD` to benchmark a target ("with" vs. "without")—either a skill name or a `<file>#<section-or-text>` selector such as `docs/generated/boost.md#tests rules` (defaults to 3 runs per arm, `--max-budget-usd=10` per run; commit changes before running):
 
-- Compares spec pass/fail, standard check pass/fail, skill invocations, hook rejections, turns, output tokens, USD cost, and runtime.
-- Puts a core Harness Engineering rule into practice: **remove skills that do not improve outcomes, and when both arms fail, add a deterministic check instead of more prose.**
+- Compares feature/E2E task pass/fail, standard check pass/fail, skill invocations, hook rejections, turns, output tokens, USD cost, and runtime, recording runs in `scripts/eval-skill/results.jsonl`.
+- Run on Boost updates, skill/guideline edits, or model changes (not in CI). Puts a core Harness Engineering rule into practice: **remove items that do not improve outcomes, and when both arms fail, add a deterministic check instead of more prose.**
 
 ## Bundled skills
 
@@ -155,7 +155,7 @@ When a change turns out to be needed, the agent does not look for another route;
 ## Practical tips
 
 - **Use one worktree per task**: Separate databases and ports keep concurrent agents from colliding (up to nine extra worktrees; [[Development Environment|Development-Environment]]).
-- **Start behavior changes with failing tests and keep only durable specs**: Avoid duplicate or one-off tests, and run `mise run mutate --min=100 --class='App\Foo,App\Bar'` locally for changed `mutates()` classes ([[Testing and Quality|Testing-and-Quality]]).
+- **Start behavior changes with failing tests and keep only durable specs**: Avoid duplicate or one-off tests, and run `mise run mutate:changed` locally after touching `mutates()` classes or their specs ([[Testing and Quality|Testing-and-Quality]]).
 - **Keep the `app` container running**: Laravel Boost MCP, `stop-verify.mjs`, and Git pre-commit PHP checks all run inside the active `app` container.
 - **Run Playwright serially within a worktree**: Runs in one worktree share its E2E database.
 - **Keep docs and comments minimal**: Retain only facts an agent would err without, and run `prune-noise` periodically to trim drift.

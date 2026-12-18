@@ -201,7 +201,7 @@ XServer shares cron memos across the account; prefix each memo with app and envi
 
 - Failures up through step 5 leave live files untouched; fix the setting and rerun ([[Troubleshooting]]).
 - Failures in step 8 (such as migrations) leave the site **in maintenance mode** with no automatic rollback or retry. Inspect the Actions log, repair partial DB changes, and deploy a fix (manual lift: `/usr/bin/php8.5 artisan up` on the server).
-- Failed bot-triggered deployments (Renovate or `security`) open an issue automatically.
+- Failed bot-triggered deployments (Renovate or `security`) are tracked in one issue per branch; rerun or fix the deployment rather than closing it manually, and the next successful deployment closes it automatically.
 - To redeploy the same commit, run **Actions > delivery > Run workflow** for that branch.
 
 ## Releasing (apps with `develop`)

@@ -1,6 +1,6 @@
 **日本語** | [[English|Working-with-AI-Agents]]
 
-このページでは、Harnavel に組み込まれた AI エージェント向け**ハーネス**の具体的な仕組み（対応エージェント、Boost MCP、応答終了時の自動検証フック、低ノイズ出力、スキル群、仕様駆動開発、スキル A/B 評価、デプロイ先 XServer の API・CLI・MCP 活用）と運用ポイントを説明します（設計思想や品質保証の限界については [[設計思想とアーキテクチャ]] を参照してください）。
+このページでは、Harnavel に組み込まれた AI エージェント向け**ハーネス**の具体的な仕組み（対応エージェント、Boost MCP、応答終了時の自動検証フック、低ノイズ出力、スキル群、仕様駆動開発、スキル・指針の A/B 評価、デプロイ先 XServer の API・CLI・MCP 活用）と運用ポイントを説明します（設計思想や品質保証の限界については [[設計思想とアーキテクチャ]] を参照してください）。
 
 ## 対応エージェントと起点
 
@@ -10,7 +10,7 @@
 | Codex | `.codex/config.toml`（フック・MCP）、`.codex/agents/`（`explorer`・`spec-reviewer` サブエージェント）、`.agents/skills/` |
 | Antigravity | `.agents/mcp_config.json`、`.agents/hooks.json`、`.agents/skills/` |
 
-いずれのエージェントも、まず [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md) を起点に読み込みます。PHP はコンテナで実行する、振る舞いの変更は失敗するテストから始める、変更した `mutates()` 対象クラスは局所的にミューテーションテストを回す、といった中核ルールを十数行に凝縮しています。
+いずれのエージェントも、まず [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md) を起点に読み込みます。PHP はコンテナで実行する、振る舞いの変更は失敗するテストから始める、変更した `mutates()` 対象クラスやテストには `mise run mutate:changed` を回す、といった中核ルールを十数行に凝縮しています。
 
 ## 組み込みの検証・コンテキスト機構
 
@@ -25,7 +25,7 @@
 エージェントが応答を終えようとすると、Claude Code・Codex・Antigravity のいずれでも `scripts/hooks/stop-verify.mjs` が自動実行されます。
 
 1. **変更ファイルの自動整形・修正**: PHP は `vendor/bin/pint --format=agent`、JS / TS は Oxlint の安全な自動修正、設定・CSS・Markdown 等は Oxfmt を実行します。
-2. **変更種別に応じた並列検証**: Oxlint（`lint:check` / `vp lint`）、Oxfmt 確認、TypeScript（`types:check`）、単体テスト（`test:unit` / `vp test`）、ドキュメントリンク検査（`lint:docs`）、Larastan（`composer analyse`）、および **影響範囲の Pest テスト（`vendor/bin/pest --tia --compact`）** を並列実行します。
+2. **変更種別に応じた並列検証**: Oxlint（`lint:check` / `vp lint`）、Oxfmt 確認、TypeScript（`types:check`）、Knip（`unused:check`）、単体テスト（`test:unit` / `vp test`）、ドキュメントリンク検査（`lint:docs`）、Larastan（`composer analyse`）、および **影響範囲の Pest テスト（`vendor/bin/pest --tia --compact`）** を並列実行します。
    - Pest は `scripts/run-pest-locked.sh` で排他ロックされ、同一 worktree 内で別の Pest が実行中（終了コード 75）ならロック競合を避けて影響テストのみスキップします。
    - PHP に変更があるのに `app` コンテナが停止している場合は、初回のみ起動を促すメッセージを返します。
 3. **上限付きの自動差し戻し**: 各検査の失敗出力を先頭 40 行に要約して差し戻します。無限ループを防ぐため、**連続する検証失敗に対する差し戻し上限は 3 回**に設定されており、4 回目でカウンターを削除して停止を許可します（Claude Code・Codex では残課題を `systemMessage` で通知し、表示欄のない Antigravity では空の JSON `{}` を返します。停止許可・検証成功・変更解消のいずれでも回数はリセットされ、同じセッションの次の停止要求では再び 1 回目から数えます）。
@@ -34,12 +34,12 @@
 
 `mise.toml` がエージェント環境変数（`AI_AGENT`・`CLAUDECODE`・`CODEX_THREAD_ID`・`ANTIGRAVITY_AGENT`）を `app` コンテナへ引き継ぎ、`laravel/pao` によって Pest と Larastan の出力を自動で要約します。Pint も `--format=agent` で実行し、修正箇所だけを簡潔に伝えます。
 
-### スキル評価ハーネス（`scripts/eval-skill.ts`）
+### スキル・指針の評価ハーネス（`scripts/eval-skill.ts`）
 
-スキルやプロンプトを増やし続けるとコンテキストが肥大化し、かえって品質やトークン効率が落ちます。`scripts/eval-skill.ts` は `claude` CLI（Claude Code）を使い、開始時の `HEAD` から作成した使い捨て worktree で「スキルあり／なし」の同じ課題を比較します（対象課題: `static-page`、`slow-mail`、`schedule`、`list-page`。既定は各 3 回、1 試行上限 `--max-budget-usd=10`。評価対象の変更は事前にコミットしておきます）。
+スキルや指針を増やし続けるとコンテキストが肥大化し、かえって品質やトークン効率が落ちます。`scripts/eval-skill.ts` は `claude` CLI（Claude Code）を使い、開始時の `HEAD` から作成した使い捨て worktree で、指定した対象（スキル名、または `docs/generated/boost.md#tests rules` のような `<ファイル>#<節名または文字列>`）の「あり／なし」で同じ課題を比較します（既定は各 3 回、1 試行上限 `--max-budget-usd=10`。評価対象の変更は事前にコミットしておきます）。
 
-- 課題の合否、標準検査の合否、スキル読み込み回数、フック差し戻し回数、ターン数、出力トークン、費用、所要時間を計測して比較します。
-- **「なしでも結果が変わらないスキルは外し、どちらも失敗する課題には文章ではなく決定論的な検査を足す」** ための定量ツールです。
+- 機能テストや E2E テストによる課題の合否、標準検査の合否、スキル読み込み回数、フック差し戻し回数、ターン数、出力トークン、費用、所要時間を計測し、結果を `scripts/eval-skill/results.jsonl` に記録します。
+- Boost 更新・スキルや指針の変更・モデル変更時に走らせます（CI では実行しません）。**「なしでも結果が変わらないものは外し、どちらも失敗する課題には文章ではなく決定論的な検査を足す」** ための定量ツールです。
 
 ## 同梱スキル
 
@@ -155,7 +155,7 @@ Harnavel は、XServer CLI と**読み取り専用の API キー**を使う `run
 ## 運用上のポイント
 
 - **タスクごとに worktree を分ける**: DB とポートが分離されるため、複数エージェントを並行稼働させても衝突しません（追加 worktree は同時に 9 個まで。[[開発環境とコマンド]]）。
-- **振る舞いの変更は失敗するテストから始め、永続仕様だけ残す**: 重複や使い捨てテストを残さず、変更した `mutates()` 対象クラスは `mise run mutate --min=100 --class='App\Foo,App\Bar'` で内ループのうちに検証します（[[テストと品質チェック]]）。
+- **振る舞いの変更は失敗するテストから始め、永続仕様だけ残す**: 重複や使い捨てテストを残さず、変更した `mutates()` 対象クラスやそのテストには `mise run mutate:changed` で内ループのうちに検証します（[[テストと品質チェック]]）。
 - **`app` コンテナを起動した状態で作業する**: Laravel Boost MCP、`stop-verify.mjs`、Git コミット前フックの PHP 検査はいずれも起動中の `app` コンテナを使います。
 - **Playwright は worktree 内で直列に実行する**: 同一 worktree 内の E2E 実行は専用 DB を共有します。
 - **ドキュメントとコメントは「書かないと誤るもの」だけに絞る**: コード・テストから自明な説明を省き、不要な記述がたまったら `prune-noise` で整理します。

@@ -88,7 +88,7 @@ Because there is no SSR, metadata is rendered on the server into the initial HTM
 
 To run reliably on XServer without resident processes, Harnavel enforces key behavioral invariants mechanically via tests while maintaining runtime configuration choices as design assumptions:
 
-- The queue driver is `sync`, and sessions and cache use MariaDB. Mail is also sent synchronously within the request. Implementing `ShouldQueue` is prohibited by `ArchTest`.
+- The queue driver is `sync`, and sessions and cache use MariaDB. Queueing (`ShouldQueue`, `dispatch`, `Queue`, `Mail::queue()`, etc.) is prohibited by automated checks; wrap mail or light follow-up work that can run after the response in `defer()`.
 - SSR is disabled (`config/inertia.php` and `vite.config.ts`). Keep slow work brief within the request or move it to a scheduled task.
 - `routes/console.php` schedules daily 04:00 cleanup (prunable models, reset tokens, expired cache). Because XServer's cron runs `schedule:run` once per hour at minute zero, **all scheduled tasks must run at minute zero**, verified automatically by `ScheduleTest` ([TADR-0017](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0017-hourly-scheduler.md)).
 - `Year2038Test` verifies that no database table uses `timestamp` columns (which overflow in 2038) and that database sessions work past 2038-01-19.
@@ -101,11 +101,12 @@ Layer responsibilities and dependency rules are fixed in [TADR-0005](https://git
 | --- | --- |
 | `app/Actions` | Fortify and passkey flows |
 | `app/Services` | Logic spanning multiple models or external services |
-| `app/Repositories/<Model>` | Model persistence (models with a repository must be accessed via their Contract; direct access is rejected by `RepositoryOwnedModelRule`) |
+| `app/Repositories/<Model>` | Model persistence (models with a repository must be accessed via their Contract; direct access is rejected by tests and static analysis) |
 | `app/ViewModels` | Inertia page props and SEO metadata |
 | `app/Params` | HTTP-independent input normalization (`final readonly`) |
 | `resources/js/pages` | Inertia page components (React + React Compiler; `_`-prefixed files/directories are treated as helper modules) |
 | `resources/js/components/ui` | UI components from shadcn/ui (with Japanese accessible labels, including customizable `closeLabel` on dialogs/sheets) |
+| `resources/js/types/page-props.ts` | Inertia props TypeScript types generated from PHP `@return` array shapes (regenerate via `mise run page-props`) |
 | `resources/js/routes`, `actions` | Typed Wayfinder route helpers (avoid hard-coded URLs) |
 | `lang/ja` | Server-side copy (frontend copy in `resources/js` stays inline in components) |
 
