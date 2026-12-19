@@ -53,10 +53,10 @@ Keep each template merge in its own commit/PR, separate from routine dependency 
 
 ### When Cloudflare or deployment files change
 
-If a merge touches `delivery.yml`, `.htaccess`, `.htaccess.develop`, `public/.htaccess`, or `public/index.php`, the skill reports two manual checks (since `delivery` does not verify the ACME path or alternate hosts such as `www`):
+If a merge changes how the servers answer requests (`.htaccess*`, `public/.htaccess`, `public/index.php`, the Cloudflare settings in `docs/infrastructure.md`, or the rsync excludes and target in `delivery.yml`) or drops or loosens a routing or Access check in `delivery.yml`, the skill cites the triggering changes and reports two manual checks for the operator (since `delivery` does not verify the ACME path or alternate hosts such as `www`). Other `delivery.yml` changes, such as retries or failure notifications, do not trigger these follow-ups.
 
-1. **Before deploying** (Access-protected environments): confirm anonymous requests to `/`, `/up`, and static files redirect to Access sign-in on every Transform Rule host, and that the only Zero Trust exception is the `/.well-known/acme-challenge/*` Bypass ([[Verification Checklist|Verification-Checklist]] 2-1 and 2-9).
-2. **After deploying** (all environment hosts): confirm an unauthenticated HTTP/HTTPS probe under `/.well-known/acme-challenge/` returns the exact expected body (section 3), and alternate hosts such as `www` redirect to the canonical URL (1-7).
+1. **Before deploying** (Access-protected environments): confirm anonymous requests to `/`, `/up`, and static files redirect to Access sign-in on every Transform Rule host, and that the only Zero Trust exception is the `/.well-known/acme-challenge/*` Bypass (`Include Everyone`) ([[Verification Checklist|Verification-Checklist]] 2-1 and 2-9).
+2. **After deploying** (all environment hosts): confirm an unauthenticated `http://` request to a probe file the operator places temporarily under `/.well-known/acme-challenge/` returns its exact expected body under the new `.htaccess` and WAF rules (section 3 of the [[Verification Checklist|Verification-Checklist]] checks both HTTP and HTTPS; also check section 1-7 if alternate-host redirects changed).
 
 ## Feeding generic improvements back
 
