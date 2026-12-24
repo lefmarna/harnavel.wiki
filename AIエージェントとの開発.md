@@ -16,7 +16,7 @@ Claude Code、Codex、Antigravity 向けの設定がリポジトリに入って�
 | Codex | `.codex/`、`.agents/skills/` |
 | Antigravity | `.agents/` |
 
-[Laravel Boost](https://github.com/laravel/boost) の MCP サーバーも設定済みです。エージェントは、導入済みの版に合った Laravel の文書や DB の構造を調べられます。
+[Laravel Boost](https://github.com/laravel/boost) の MCP サーバーも設定済みです。エージェントは、導入済みのバージョンに合った Laravel のドキュメントや DB の構造を調べられます。
 
 ## 応答終了フック
 
@@ -24,8 +24,8 @@ Claude Code、Codex、Antigravity 向けの設定がリポジトリに入って�
 
 | 状況 | 実行すること |
 | --- | --- |
-| 未コミットの変更がある | 変更したファイルの自動修正、整形の確認、文書リンクの検査 |
-| `.md` 以外にも変更がある | 上に加えて、Lint、型検査、未使用の検査、単体テスト、Larastan |
+| 未コミットの変更がある | 変更したファイルの自動修正、整形の確認、文書リンクのチェック |
+| `.md` 以外にも変更がある | 上に加えて、Lint、型チェック、未使用コードや依存関係のチェック、単体テスト、Larastan |
 | 未コミットの変更か、マージ前のコミットがある | 規約のテストと、変更の影響を受ける Pest のテスト |
 
 どれにも当てはまらなければ、何も実行せずに終わります。Larastan と Pest は、`app` コンテナが動いているときだけ実行します。
@@ -33,7 +33,7 @@ Claude Code、Codex、Antigravity 向けの設定がリポジトリに入って�
 次の場合は、**検査が残ったまま応答が終わります。** 表示された内容を確認してください。Antigravity では何も表示されないので、`mise run verify:backend` と `pnpm check:hooks` で確かめます。
 
 - 失敗を 3 回返しても直らなかった場合
-- `app` コンテナが止まっていた場合。途中で 1 回しか知らせないことがある
+- `app` コンテナが止まっていた場合。途中で 1 回しか知らせないことがあります
 - 同じ worktree で別の Pest が動いていた場合
 
 ## 同梱のスキル
@@ -46,7 +46,7 @@ Claude Code、Codex、Antigravity 向けの設定がリポジトリに入って�
 | `merge-template` | テンプレートの更新の取り込み（[テンプレート更新の取り込み](https://github.com/lefmarna/harnavel/wiki/テンプレート更新の取り込み)） |
 | `runtime-investigate` | 稼働環境の調査（下の節） |
 | `adr-compact` | 設計判断の記録の整理 |
-| `prune-noise` | 要らないコメント、文書、テストの整理 |
+| `prune-noise` | 不要なコメント、文書、テストの整理 |
 | `absorb-from-apps` | 派生アプリの改善をテンプレートへ戻す（テンプレートで使う） |
 | `update-laravel-packages` | Laravel と依存関係の更新（テンプレートで使う） |
 
@@ -79,7 +79,7 @@ Laravel、Inertia、Tailwind CSS、テストなどの実装ガイドは、関係
 
 `runtime-investigate` スキルに「本番で 500 エラーが出ている」「cron は登録されているか」のように依頼します。エージェントは次の順に、必要な分だけ調べます。
 
-1. 稼働中のリリースと `/up` の応答
+1. 稼働中のリリースと `/up` のレスポンス
 2. Cloudflare の設定
 3. XServer のエラーログ
 4. XServer のアクセスログ
@@ -87,7 +87,7 @@ Laravel、Inertia、Tailwind CSS、テストなどの実装ガイドは、関係
 
 設定は変更しません。変更が必要なら、人が行う操作を報告して止まります。
 
-Laravel のログは、この方法では読めません。500 エラーを調べるときは、Discord の通知か、応答の `X-Request-Id` を渡してください。
+Laravel のログは、この方法では読めません。500 エラーを調べるときは、Discord の通知か、レスポンスの `X-Request-Id` を渡してください。
 
 ### 準備
 
