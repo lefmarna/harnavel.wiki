@@ -40,7 +40,8 @@ At the core is turning mechanically checkable rules into **deterministic** check
 - **Design rules are checked deterministically too**: Custom static analysis rules and tests enforce Harnavel-specific design rules such as keeping secrets out of logs and not using queues.
 - **Tests are the specification**: Every behavior change starts with a failing test.
 - **Test strength is measured**: Mutation testing breaks important logic on purpose and confirms that the tests notice.
-- **Stop hook and isolated environments support self-correction**: Checks run automatically at the end of an agent turn, returning failures so the agent can fix them. Separating containers and databases per worktree keeps parallel tasks from interfering with each other.
+- **Let agents fix their own mistakes**: Checks run automatically at the end of an agent turn, returning failures so the agent can fix them.
+- **Run multiple tasks in parallel**: Each worktree gets its own containers and databases, so tasks don't interfere with each other.
 - **Instructions stay few**: Skills and guidelines are kept or dropped based on their measured effect. When the same mistake keeps happening, Harnavel prefers adding a check over adding more prose.
 
 Even with a harness in place, AI output itself doesn't become deterministic, and passing checks doesn't mean there are no bugs or vulnerabilities. A person should review these changes directly ([docs/testing-as-spec.md](https://github.com/lefmarna/harnavel/blob/main/docs/testing-as-spec.md)).

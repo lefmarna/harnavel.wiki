@@ -22,7 +22,7 @@ This guide calls an app made from the template a **derived app**. A derived app 
 
 ## Strengths
 
-- **Harness engineering backs up AI development**: Rather than relying on prompts alone, Harnavel uses its development environment and automated checks—the harness—to keep AI agent output consistent. Because AI output varies from run to run, rules are turned into deterministic checks that always return the same result for the same input. Static analysis, custom rules, tests, mutation testing, and the stop hook catch bad changes on the spot and let the agent fix them, so you can delegate work with more confidence. They don't guarantee bug-free code, so combine them with human review.
+- **Harness engineering backs up AI development**: Rather than relying on prompts alone, Harnavel uses its development environment and automated checks—the harness—to keep AI agent output consistent. Because AI output varies from run to run, rules are turned into deterministic checks that always return the same result for the same input. When an agent tries to finish a task, the stop hook automatically runs static analysis, custom rules, and tests, returning any failures so the agent fixes them itself. For important logic, mutation testing also confirms that the tests don't miss bugs. That makes it easier to delegate implementation with confidence. They don't guarantee bug-free code, so combine them with human review.
 - **One contract runs several apps**: You need one XServer contract at around 1,000 yen a month and Cloudflare's free plans.
 - **Layered defenses on shared hosting**: Cloudflare, the web server, and Laravel each have their own protections.
 - **SEO without SSR**: The server puts each page's metadata in the initial HTML.
