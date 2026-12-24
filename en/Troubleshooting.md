@@ -260,7 +260,7 @@ A command failed on the server. The site is stuck on the maintenance page. On a 
 3. If `migrate` failed for another reason, [check and fix the database](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#if-a-deployment-fails).
 4. For any other command, compare the message in the log with the list under "The site returns 500 after a deployment" below.
 5. Fix the cause and deploy again.
-6. On a first deployment, if it keeps failing at "Enable maintenance mode" after your fix, delete `vendor/autoload.php` in the deployment directory on the server and run it again. The step tries to run the broken code from last time before your fix arrives.
+6. On a first deployment, if it keeps failing at "Enable maintenance mode" after your fix, the SSH connection may have dropped during the last run and left `vendor/autoload.php` in the deployment directory on the server. Only in that case, delete the file and run it again. While the file is there, the step tries to run the broken code from last time before your fix arrives. If the connection didn't drop, the file is deleted automatically on failure.
 
 ### "Verify release health" fails
 
@@ -283,7 +283,7 @@ Find the exception message in `storage/logs/laravel-<date>.log` on the server.
 - `PASSKEYS_USER_HANDLE_SECRET must be set in production.`: Give `PASSKEYS_USER_HANDLE_SECRET` in `.env` a value.
 - No message: Check that 「PHP Ver.切替」 (PHP version) in XServer is set to PHP 8.5.
 
-If `.env` is wrong, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env). You don't need to deploy again.
+If `.env` is wrong, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env). You don't need to deploy again. However, if the first deployment hasn't succeeded yet, [upload `.env` again](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env) and then redeploy. If `vendor/autoload.php` was deleted automatically, `artisan config:cache` can't run.
 
 If you still can't tell, look for the cause in the server panel's 「[エラーログ](https://www.xserver.ne.jp/manual/man_server_logerror.php)」 (error log).
 

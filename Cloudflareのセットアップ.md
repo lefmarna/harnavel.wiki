@@ -209,8 +209,8 @@ Develop と、公開前に隠しておきたい Production で行います。Pro
 
 ### 8-1. ログイン方法を確認する
 
-- **Integrations > Identity providers** に `Cloudflare` があり、**Restrict to account members** が On になっています。なければ **Add new identity provider** で追加します
-- **Access controls > Access settings** の **Return 401 response for non-browser traffic** が Off になっています
+- **Integrations > Identity providers** に `Cloudflare` があり、**Restrict to account members** が On になっていることを確認します。なければ **Add new identity provider** で追加します
+- **Access controls > Access settings** の **Return 401 response for non-browser traffic** が Off になっていることを確認します
 
 ### 8-2. デプロイ用の Service Token を作る
 

@@ -33,7 +33,7 @@ The interface text is written in Japanese, and there is no internationalization 
 
 | Feature | Details |
 | --- | --- |
-| Registration, sign-in, sign-out | Users always stay signed in, except after the automatic sign-in that follows registration |
+| Registration, sign-in, sign-out | Users always stay signed in |
 | Email verification | Users can't open the dashboard until they verify |
 | Password reset | Uses an emailed link. Unregistered addresses get the same response |
 | Passkeys | Available after email verification |
