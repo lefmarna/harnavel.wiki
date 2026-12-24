@@ -258,9 +258,9 @@ A command failed on the server. The site is stuck on the maintenance page. On a 
 1. In the "Run post-deploy commands" log in GitHub Actions, find the command that failed.
 2. If the error says it can't connect to the database, fix `DB_*` in [`.env` on the server](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env) or the [database user's access](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-4-create-the-database-and-email-account). On a first deployment, check this first.
 3. If `migrate` failed for another reason, [check and fix the database](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#if-a-deployment-fails).
-4. For any other command, compare the message in the log with the list under "The site returns 500 after a deployment" below.
+4. For any other failure, compare the message in the log with the list under "The site returns 500 after a deployment" below.
 5. Fix the cause and deploy again.
-6. On a first deployment, if it keeps failing at "Enable maintenance mode" after your fix, the SSH connection may have dropped during the last run and left `vendor/autoload.php` in the deployment directory on the server. Only in that case, delete the file and run it again. While the file is there, the step tries to run the broken code from last time before your fix arrives. If the connection didn't drop, the file is deleted automatically on failure.
+6. On a first deployment, if it keeps failing at "Enable maintenance mode" after your fix, check whether `vendor/autoload.php` is still in the deployment directory on the server. Only if it is, delete the file and run it again. While the file is there, the step tries to run the broken code from last time before your fix arrives. The file is deleted automatically when the deployment fails because the app can't start, but it may stay if the SSH connection drops partway.
 
 ### "Verify release health" fails
 
@@ -283,7 +283,7 @@ Find the exception message in `storage/logs/laravel-<date>.log` on the server.
 - `PASSKEYS_USER_HANDLE_SECRET must be set in production.`: Give `PASSKEYS_USER_HANDLE_SECRET` in `.env` a value.
 - No message: Check that 「PHP Ver.切替」 (PHP version) in XServer is set to PHP 8.5.
 
-If `.env` is wrong, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env). You don't need to deploy again. However, if the first deployment hasn't succeeded yet, [upload `.env` again](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env) and then redeploy. If `vendor/autoload.php` was deleted automatically, `artisan config:cache` can't run.
+If `.env` is wrong, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env). You don't need to deploy again. However, if a deployment is still stuck at "Post-deploy commands failed", [upload `.env` again](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env) and then redeploy. The remaining commands haven't run, so fixing `.env` alone doesn't bring the site online.
 
 If you still can't tell, look for the cause in the server panel's 「[エラーログ](https://www.xserver.ne.jp/manual/man_server_logerror.php)」 (error log).
 

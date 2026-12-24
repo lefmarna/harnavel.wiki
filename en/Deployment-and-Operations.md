@@ -300,8 +300,8 @@ The name of the failed step under **Actions** tells you the state of the site.
 If a migration failed partway, run `/usr/bin/php8.5 artisan migrate:status` in the deployment directory on the server. Migrations that are missing or marked `Pending` haven't finished. Fix them in this order.
 
 1. Back up the current database with a tool such as [phpMyAdmin](https://www.xserver.ne.jp/manual/man_db_myadmin.php).
-2. Return the database to its state before the migration ran.
-   - If the migration only adds tables or columns, remove the ones it created before it failed.
+2. Return the database to its state before the failed migration ran.
+   - If that migration only adds tables or columns, remove only what it created before it failed.
    - If it changes or deletes existing data, restore a backup from before the deployment. To restore your own backup, delete all the current tables in phpMyAdmin, then import it. If you don't have one, use XServer's [automatic backups](https://www.xserver.ne.jp/manual/man_db_restore.php) from the past 14 days. Either way, you lose any data added after the backup.
 3. Fix the migration and deploy again.
 
@@ -331,7 +331,7 @@ The pull request stays a draft until then because mutation testing would otherwi
 
 ### Change a value in `.env`
 
-In your local terminal, set the variables from item 4 of 3-1 first.
+In your local terminal, set the variables from item 4 of 3-1 first. If a deployment is still stuck at "Post-deploy commands failed", redeploy instead of doing step 3.
 
 1. To change the database password, first change the user's password in 「MySQL設定」 (MySQL) in XServer. The site can't reach the database from now until you finish 3, so do this when traffic is low.
 2. Recreate the `.env` file from your saved copy and upload it with the commands in [3-6](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env).
