@@ -1,301 +1,441 @@
 [[日本語|トラブルシューティング]] | **English**
 
-This page lists common errors and fixes across the local development environment, frontend, tests, AI harness, deployments, Cloudflare / Access, and SSL.
+This page lists common errors and how to fix them. Search the page for part of the message you see. The local development scripts print messages in Japanese, so those messages are quoted as they appear.
 
-> Local development scripts emit messages in Japanese; each heading quotes the exact message with its English meaning.
+Before you use a command from the [[Verification Checklist|Verification-Checklist]], set the variables under "Before you start" on that page.
 
-## Setup and development environment
+## Development environment
 
-### 「ポート 20000 が使用中です。主 Worktree の DEV_PORT_BASE を変更してください。」 — port in use
+### Port 20000 is in use
 
-Another process occupies part of the app's port block. Change `DEV_PORT_BASE` in the primary checkout's `.env.example` (and `.env`, if present) to an unused 100-port block and rerun `mise run setup`. Give each app on the same machine its own block.
+Message: 「ポート 20000 が使用中です。主 Worktree の DEV_PORT_BASE を変更してください。」
 
-### 「登録済み環境の DEV_PORT_BASE・パスは変更できません。」 — registered environment cannot change
+Another program is using the port.
 
-An initialized environment records its port block and primary checkout path. To change them, remove every extra worktree with `mise run worktree:remove`, run `mise run down` and `mise run infra:stop` in the primary checkout, delete `.git/dev-worktrees.json`, and rerun `mise run setup` (database data in `storage/mariadb` stays intact).
+1. In both `.env` and `.env.example` in the primary checkout, change `DEV_PORT_BASE` to a free multiple of 100, such as `20100`. `.env` already exists by the time this error appears.
+2. Run `mise run setup` again. It works out the other ports.
 
-### 「追加 Worktree のポート枠が9個すべて使用中です。」 — all nine slots taken
+If `mise run setup` has ever succeeded for this app, in any checkout, follow the next section instead.
 
-Run `mise run worktree:remove` in an unused worktree to free a slot.
+### The port range or folder of a registered environment can't change
 
-### 「○○ は Worktree 固有の実ファイル・ディレクトリにしてください。」 — path must not be shared
+Message: 「登録済み環境の DEV_PORT_BASE・パスは変更できません。停止・削除後に設定してください。」
 
-One of `.env`, `node_modules`, `vendor`, `storage`, `bootstrap/cache`, or `public/build` is a symlink. Remove it from sharing settings such as Orca's Shared Paths and keep real per-worktree files.
+Setup records the port range and the location of the primary checkout.
 
-### 「.env の DB_URL を空にしてください。」 — empty `DB_URL`
+- If you didn't mean to change them, set `DEV_PORT_BASE` in `.env` and `.env.example` back to the old value, or move the primary checkout back. That fixes it.
+- If you do want to change them, **first put them back as they were**, then rebuild in this order. The primary checkout's database data stays.
 
-`DB_URL` overrides per-worktree database configuration, so setup stops. Clear its value.
+1. Run `mise run worktree:remove` in every additional worktree. **This deletes that worktree's databases.**
+2. In the primary checkout, run `mise run down` and `mise run infra:stop`.
+3. Delete `.git/dev-worktrees.json` in the primary checkout.
+4. Make the change you want.
+   - Ports: change `DEV_PORT_BASE` in both `.env` and `.env.example` in the primary checkout
+   - Location: move the primary checkout's folder. If you have additional worktrees, run `git worktree repair` in the new location
+5. In the primary checkout, run `mise trust` and `mise run setup`.
+6. If you want to keep using the additional worktrees, run `mise run setup` in each of them.
 
-### 「この Worktree の開発環境設定が未作成、または別の Worktree の設定です。」 — not configured for this worktree
+### All nine worktree slots are in use
 
-`.env` was not initialized for this worktree (for example copied from another worktree). Run `mise run setup`.
+Message: 「追加 Worktree のポート枠が9個すべて使用中です。」
 
-### `docker compose` stops with 「mise run setup を実行してください」
+Run `mise run worktree:remove` in a worktree you don't use, to free its slot. **This deletes that worktree's databases.**
 
-Compose variables have not been written to `.env` yet. Run `mise run setup`.
+If you deleted a worktree's folder before doing this, it still holds its slot. Its path is recorded in `.git/dev-worktrees.json` in the primary checkout. From the primary checkout, recreate the worktree in the same place and then remove it.
 
-### Sign-in state mixes across worktrees
+```bash
+git worktree prune
+git worktree add --detach <same-path>
+cd <same-path>
+mise trust
+mise run setup:env
+mise run worktree:remove
+```
 
-Browsers do not isolate cookies by port. Use a separate browser profile per worktree.
+Then go back to the primary checkout and delete the folder with `git worktree remove <same-path>`.
+
+### A worktree is still running
+
+Message: 「実行中の Worktree があります。先に各 Worktree で mise run down を実行してください。」
+
+Stop every worktree before you run `mise run infra:stop`. Find them with `git worktree list` and run `mise run down` in each.
+
+### A path must be a real file or folder
+
+Message: 「○○ は Worktree 固有の実ファイル・ディレクトリにしてください。」
+
+The path in the message is a symbolic link. Remove it from Shared Paths in Orca, delete the link, and run `mise run setup`.
+
+### `DB_URL` must be empty
+
+Message: 「.env の DB_URL を空にしてください。」
+
+Clear the value of `DB_URL` in `.env`. If it has a value, it overrides each worktree's database settings.
+
+### The worktree isn't set up, or its `.env` belongs to another worktree
+
+Message: 「この Worktree の開発環境設定が未作成、または別の Worktree の設定です。」
+
+`.env` is missing or was copied from another worktree. Run `mise run setup`. Do the same if `docker compose` stops with 「mise run setup を実行してください」.
+
+### Sign-in breaks when you open another worktree
+
+Browsers don't separate cookies by port. Use a separate browser profile for each worktree.
 
 ## Frontend
 
-### Blank page or missing styles
+### The page is blank or has no styles
 
-A stopped Vite server left `public/hot` behind, or no build exists. Run `mise run assets`, or start `pnpm dev`.
+Run `mise run assets` or start `pnpm dev`. Either there is no build, or Vite stopped and left `public/hot` behind.
 
-### Vite fails to start (port in use)
+### Vite doesn't start and reports `Found another Vite dev process`
 
-Vite is already running in this worktree (E2E tests also start it). Never run two instances concurrently.
+Vite is already running in the same worktree. Use that one, or stop it first.
 
-### Route changes do not appear in TypeScript types
+### TypeScript types are out of date after you change a route or ViewModel
 
-Regenerate with `mise run wayfinder` (`pnpm dev` regenerates automatically while running).
+- After you change a route: `mise run wayfinder`
+- After you change a ViewModel or a shared value: `mise run page-props`
 
-### TypeScript types do not match updated ViewModels or shared props
+While `pnpm dev` is running, the route functions update on their own.
 
-Regenerate `resources/js/types/page-props.ts` with `mise run page-props`. If two ViewModels in different directories produce the same type name, rename one of the classes.
+### `pnpm unused:check` fails
 
-### `pnpm unused:check` (Knip) fails
+Delete the unused files and dependencies. Add any dependency that's missing from `package.json`.
 
-Remove the unused file or dependency, or add it to `entry` in `knip.jsonc` if it is a shared UI component or a directly invoked script.
+If you need to keep something, add it to `knip.jsonc`. Files go in `entry` and dependencies go in `ignoreDependencies`.
 
-### An added `<script>` does not execute
+### A `<script>` you added doesn't run
 
-The CSP blocks scripts without a nonce. Add `nonce="{{ Vite::cspNonce() }}"` ([[Features and Customization|Features-and-Customization]]).
+Add `nonce="{{ Vite::cspNonce() }}"`. In live environments, the CSP blocks scripts without a nonce. They still run locally, so this is easy to miss.
 
-## Tests, harness, and commits
+## Commits and tests
 
-### Commit fails on PHP checks
+### A commit fails on the PHP checks
 
-Pre-commit hooks run inside the `app` container. Start containers with `mise run up` before committing.
+If you see `service "app" is not running`, the containers are stopped. Start them with `mise run up` and commit again.
 
-### Commit runs no hooks
+### A commit doesn't run any checks
 
-Hooks are not configured in this checkout. Run `mise run setup` (or `pnpm install`).
+This checkout isn't set up. Run `mise run setup`.
 
-### Custom PHPStan rule failures (`app.logContext` / `app.queuedMail` / `app.repositoryOwnedModel`)
+### "Another DB-backed Pest process is already running."
 
-Larastan enforces Harnavel's logging, shared-hosting, and module-boundary rules statically ([[Testing and Quality|Testing-and-Quality]]):
+Another Pest run is using the same worktree. Wait for it to finish and run yours again.
 
-- **`app.logContext` (logging guidelines)**: Pass a fixed English string as the message to `Log::*()`, `LoggerInterface`, or `logger()` / `info()`, and put dynamic values into a constant-keyed context array. Never pass sensitive keys/properties (`password`, `token`, `secret`, `email`, `phone`, etc.), objects, or `$e->getMessage()`; log caught exceptions as `['exception_class' => $e::class]` ([docs/logging-guidelines.md](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)).
-- **`app.queuedMail` (no queued mail)**: Shared hosting has no queue worker, so `Mail::queue()`, `later()`, etc. are prohibited. Send post-response mail via `send()` inside `defer()` ([docs/infrastructure.md](https://github.com/lefmarna/harnavel/blob/main/docs/infrastructure.md)).
-- **`app.repositoryOwnedModel` (repository boundary)**: Any model with a `<Model>RepositoryContract` (such as `User`) must be read and written through that Contract—neither via direct Eloquent calls nor via `DB::table()` queries—outside `App\Models`, `App\Repositories`, `Database`, `Tests`, and migrations ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)).
+### PHPStan reports an error whose identifier starts with `app.`
 
-### The AI agent's end-of-turn hook stops with unresolved failures
+The code breaks one of Harnavel's own rules.
 
-To avoid infinite loops, `scripts/hooks/stop-verify.mjs` blocks at most 3 consecutive failures and lets the agent stop on the 4th (details in [[Working with AI Agents|Working-with-AI-Agents]]). Inspect the failures from the preceding block or notice and resolve them. If PHP files changed while the `app` container is stopped, start it with `mise run up`.
+| Identifier | Fix |
+| --- | --- |
+| `app.logContext` | Use a fixed English message and pass values in the context array. Don't pass secrets, personal data, objects, or `$e->getMessage()` ([logging rules](https://github.com/lefmarna/harnavel/blob/main/docs/logging-guidelines.md)) |
+| `app.pageProps` | Put the values for the page in a class that extends `PageViewModel`, and write the array shape in the `@return` of `toInertiaProperties()`. Don't use `mixed` ([TADR-0005](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0005-backend-module-seams.md)) |
+| `app.queuedMail` | Instead of `Mail::queue()` and similar methods, call `send()` inside `defer()` |
+| `app.repositoryOwnedModel` | Don't use the model directly. Go through `<Model>RepositoryContract` (TADR-0005) |
 
-### `Another DB-backed Pest process is already running.`
+Check the fix with `mise run analyse`. If you fixed `app.pageProps`, regenerate the types too with `mise run page-props`.
 
-Another Pest process inside the same worktree holds the database lock (`scripts/run-pest-locked.sh`). Wait for it to finish and retry. If `stop-verify.mjs` hits this lock (exit code 75), it skips only the affected-test step; run `mise run test` afterward to confirm.
+### A class has no mutations
 
-### E2E fails intermittently
+Message: 「変異が1件も作られず、mutates() の宣言が何も守っていないクラスがあります。」
 
-Check that no two Playwright runs overlap inside the same worktree (they share the E2E database). Install browsers once via `pnpm playwright:install`.
+The test that declares `mutates()` doesn't run any code in that class. Fix each class listed in one of these ways.
 
-### E2E fails reporting unvisited Inertia pages
+- Make the test run the code in that class.
+- If the class is an enum or has no code that can be mutated, remove it from `mutates()`. Don't remove it for any other reason.
 
-Full-run screen coverage (`e2e/page-coverage-reporter.ts`) detected one or more files under `resources/js/pages/**/*.tsx` that were never rendered in E2E ([[Testing and Quality|Testing-and-Quality]]):
+Check the fix with `mise run mutate:changed`.
 
-- For a new Inertia page, add an E2E test that navigates to it.
-- For a helper component placed under `resources/js/pages`, prefix the filename or subdirectory with `_`.
-- For a page that cannot reasonably be reached in E2E, register it with a rationale in `EXCLUDED_PAGES` in `e2e/page-coverage.ts`.
+### E2E tests fail intermittently
 
-### E2E fails on CSP violations (`securitypolicyviolation`) or `pageerror`
+- Check whether another Playwright run is using the same worktree.
+- If the message says a browser is missing, run `pnpm playwright:install`.
 
-`e2e/support/fixtures.ts` automatically fails every E2E test on uncaught JavaScript errors or CSP violations (including under local debug mode's `Report-Only`). Verify custom `<script>` tags include `nonce="{{ Vite::cspNonce() }}"` and check external resource policies ([[Features and Customization|Features-and-Customization]]).
+### An Inertia page never appeared in the E2E tests
 
-### Mutation testing passes with zero mutants
+Message: 「E2E で一度も表示されなかった Inertia 画面があります」
 
-Tests in the file declaring `mutates()` never execute the target class. Recheck mutant counts after replacing a page or flow a declaration relied on.
+| Situation | Fix |
+| --- | --- |
+| You added a page | Add an E2E test that opens it to `e2e/tests` |
+| It's a helper component, not a page | Start the file or folder name with `_` |
+| The page can't be shown in E2E tests | Add it to `EXCLUDED_PAGES` in `e2e/page-coverage.ts` with the reason |
+
+To confirm the fix, run all the tests with `pnpm test:e2e`. Partial runs skip this check.
+
+### E2E tests fail with `securitypolicyviolation` or `pageerror`
+
+The page broke the CSP or threw a JavaScript exception. Check that any `<script>` you added has a nonce and that the page doesn't load outside files.
+
+### The agent stopped while checks were still failing
+
+Message: 「検証に失敗したまま停止しました。」
+
+The stop hook reports a failure three times and then lets the agent stop. Read the failures and ask the agent to fix them. If the `app` container was stopped, start it with `mise run up` first.
 
 ## Deployment
 
-### `delivery` fails at "Check release-critical files"
+In `delivery` under **Actions**, find the name of the failed step and its message. If you fixed a file, commit and push it. If you fixed only a secret or a server setting, run it again from **Actions > delivery > Run workflow**.
 
-`public/opengraph-image.jpg` is missing. Create and commit it.
+[The failed step](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#if-a-deployment-fails) tells you whether the site is down.
 
-### Failure at "Validate deployment configuration"
+### "Audit against the deployed release" fails
 
-Validates GitHub Environment secrets format:
+There are more vulnerable dependencies than in the last deployment. In an environment that has never deployed successfully, a single one makes this step fail.
+
+1. Find the packages in the log.
+2. Update PHP packages with `mise run composer:update <package>` and JavaScript packages with `pnpm update <package>`. If no fixed version exists yet, stop using the package or wait for one.
+3. Commit the change and deploy again.
+
+### "Validate deployment configuration" fails
+
+Fix the environment secrets in GitHub.
 
 | Message | Fix |
 | --- | --- |
-| `HEALTHCHECK_URL must be exactly https://<host>/up, with the host in canonical form.` | Use lowercase `https://<host>/up` with no trailing slash, port, query, or credentials |
-| `CLOUDFLARE_PROXY_SECRET must be at least 32 letters, digits, '-' or '_'.` | Store an `openssl rand -hex 32` value without surrounding whitespace/newlines and match the Transform Rule |
-| `CLOUDFLARE_ACCESS_CLIENT_ID and CLOUDFLARE_ACCESS_CLIENT_SECRET must both be set.` | Develop requires both; Production requires both while Access is active and neither when public |
+| `HEALTHCHECK_URL must be exactly https://<host>/up` | Use the form `https://dev.example.com/up`, without a trailing `/`, a port, or capital letters |
+| `CLOUDFLARE_PROXY_SECRET must be at least 32 letters` | Use a value from `openssl rand -hex 32` without spaces or line breaks. Put the same value in the Transform Rule |
+| `CLOUDFLARE_ACCESS_CLIENT_ID and CLOUDFLARE_ACCESS_CLIENT_SECRET must both be set.` | For Develop, add both. For a Production environment that doesn't use Access, delete both |
 
-### "Create deployment package" reports `… is missing {CLOUDFLARE_PROXY_SECRET_SHA1}.`
+### "Check release-critical files" fails
 
-The hash placeholder was removed from `.htaccess`, `.htaccess.develop`, or `public/index.php`. Restore it from the template ([[Syncing with the Template|Syncing-with-the-Template]]).
+The OGP image is missing. Add `public/opengraph-image.jpg` and commit it.
 
-### Failure at "Verify XServer toolchain"
+### "Create deployment package" reports `is missing {CLOUDFLARE_PROXY_SECRET_SHA1}`
 
-The server lacks `/usr/bin/php8.5` or the Composer PHAR version specified in `delivery.yml` (`~/opt/bin/composer-<version>`). Verify placement and version via "Prepare XServer" in [[Deployment and Operations|Deployment-and-Operations]].
+The file in the message has lost the placeholder for the secret header. Look at the same file in the template and put `{CLOUDFLARE_PROXY_SECRET_SHA1}` back. If Develop reports `.deploy/.htaccess`, the file to fix is `.htaccess.develop`.
 
-### The Cloudflare pre-check in GitHub Actions fails
+### "Verify XServer toolchain" fails
 
-"Verify Cloudflare before the release" stops before replacing files, leaving the live site unchanged. Fix what the message names and redeploy. Reproduce manually using the [[Verification Checklist|Verification-Checklist]].
+This is the first step that connects to the server over SSH. Use the log to find the cause.
 
-| Message (prefix) | Main causes and fixes |
+- **There is an SSH error**: Check the `XSERVER_*` values in GitHub and the [SSH settings](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-1-connect-over-ssh). It also fails if the overseas access restriction is still ON.
+- **There is no SSH error**: The server lacks PHP 8.5 or the required version of Composer. Repeat [Install Composer](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-3-install-composer).
+
+### "Verify Cloudflare before the release" fails
+
+Find the row whose text appears in your message.
+
+| Message | Fix |
 | --- | --- |
-| `XSERVER_HOST does not serve <host>'s app from DEPLOY_DIRECTORY …` | Check `HEALTHCHECK_URL`, `DEPLOY_DIRECTORY`, `XSERVER_HOST`, and origin certificate validity for the host (checklist 1-4) |
-| `https://<host><path> answered an anonymous request without redirecting to Cloudflare Access.` | See "Anonymous requests are not redirected to Access's sign-in" below |
-| `Cloudflare sent the secret to the origin over plain HTTP; set the SSL/TLS mode to Full (strict) and rotate the secret.` | Encryption mode is Flexible or lowered by a rule. Restore Full (strict) and close/rotate the exposed secret per "Managing Access service tokens, proxy secrets, and emergency closure" in [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
-| `Cloudflare did not serve the check file at https://<host>/…/gated.jpg (status N) …` | `403`: Transform Rule (expression, secret mismatch, disabled) or Access token. `302` / `401`: Service Token ("The service token is not accepted"). `525` / `526`: origin certificate. No response / `5xx`: verify DNS is Proxied to XServer's IP |
-| `Cloudflare may answer https://<host>/up itself …` | Cloudflare answered before the origin. Fix missing Service Auth policy, disable Bot Fight Mode / WAF challenges, or remove Cache Rules / Workers matching `/up` |
-| `The origin answered N to a direct request without the secret instead of 403 …` | `200` indicates X Accelerator or server cache is ON (disable server cache first), or a top-level `Require` in `.htaccess` joined the secret check with OR (move conditions inside `RequireAll`) |
-| `Cloudflare sent the secret to the origin over plain HTTP; turn on Always Use HTTPS, keep ssl in the Transform Rule, and rotate the secret.` | Transform Rule lost `and ssl` and Always Use HTTPS is off. Fix both and rotate the secret |
-| `Cloudflare does not redirect http://<host> to HTTPS; turn on Always Use HTTPS.` | Enable Always Use HTTPS in **SSL/TLS > Edge Certificates** |
+| `XSERVER_HOST does not serve` | Go through the list below |
+| `answered an anonymous request without redirecting to Cloudflare Access` | [Unauthenticated requests aren't sent to the Access sign-in page](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#unauthenticated-requests-arent-sent-to-the-access-sign-in-page) |
+| `Cloudflare did not serve the check file` | Use the `status` in the message (table below) |
+| `Cloudflare may answer https://<host>/up itself` | Check the Service Auth policy, Bot Fight Mode, and any cache rule or Worker that applies to `/up` |
+| `The origin answered N to a direct request without the secret instead of 403` | [XServer can be reached directly](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#xserver-can-be-reached-directly) |
+| `Cloudflare does not redirect http://<host> to HTTPS` | Turn on Always Use HTTPS |
+| `Cloudflare sent the secret to the origin over plain HTTP` | **The secret is being sent in plain text.** Follow the steps below |
 
-### Failure at "Verify release health"
+For `XSERVER_HOST does not serve`, check the following.
 
-`Release health check failed: <URL> returned <status> (<cf-cache-status>).` occurs after release files are replaced:
+- Do the host in `HEALTHCHECK_URL`, `DEPLOY_DIRECTORY`, and `XSERVER_HOST` belong to the same environment?
+- Does `.htaccess` (`.htaccess.develop` for Develop) contain your own domain? If not, you get `status 403`.
+- Is the XServer certificate valid ([checklist 1-3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#1-3-the-certificates-are-valid))?
 
-- `500` with `cf-cache-status: DYNAMIC`: app failed to boot ("500 after deploying, with nothing in the Laravel log" below).
-- `no response`: DNS, TLS, or timeout issue; check checklist 1-2 and 1-3.
-- Missing `cf-cache-status`: a Worker or Cloudflare rule may be answering `/up`.
-- Cache status such as `HIT`: see "`/up` is cached" below.
-- `302`, `401`, or `403`: see "The service token is not accepted" and (for `403`) "Requests through Cloudflare get 403".
+For `Cloudflare did not serve the check file`, the `status` points to the cause.
 
-### 500 after deploying, with nothing in the Laravel log
+| status | What to check |
+| --- | --- |
+| 302, 401 | [The service token](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-service-token-doesnt-work). For a live Production site, [remove the leftover Access settings](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#launch-a-production-site-that-was-hidden) |
+| 403 | [The Transform Rule's expression and value, and `CLOUDFLARE_PROXY_SECRET`](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#you-get-403-even-through-cloudflare) |
+| 525, 526 | [The XServer certificate](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#525-526-and-other-ssl-errors) |
+| Anything else | Whether the DNS record is Proxied and points to the XServer IP address |
 
-Likely a boot guard or server `.env` / PHP mismatch. Verify on the server:
+If you see `Cloudflare sent the secret to the origin over plain HTTP`, fix it in this order.
 
-- `APP_DEBUG` is not `true` (refused in `production` and `develop`)
-- `PASSKEYS_USER_HANDLE_SECRET` is set (required in `production`)
-- `APP_URL` matches the actual host
-- The domain's Web PHP version in XServer is set to PHP 8.5
+1. [Close the deployment target](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-5-close-the-deployment-target). The encryption mode applies to the whole domain, so close **both** Develop and Production if they share it. Each is down until its next deployment finishes.
+2. Fix these settings.
+   - Set the encryption mode to Full (strict). If a rule under **Rules** changes the encryption mode, delete it
+   - Turn on Always Use HTTPS
+   - Add `and ssl` to the Transform Rule expression if it's missing
+3. [Change the secret header value](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-the-secret-header-value) in both environments.
 
-After fixing `.env`, run `/usr/bin/php8.5 artisan config:cache` on the server or redeploy.
+### "Post-deploy commands failed"
 
-### Site stays on the maintenance page
+A command failed on the server. The site is stuck on the maintenance page. On a first deployment, it may show an error page instead.
 
-A server-side deployment command failed midway. See "When a deployment fails" in [[Deployment and Operations|Deployment-and-Operations]].
+1. In the "Run post-deploy commands" log in GitHub Actions, find the command that failed.
+2. If the error says it can't connect to the database, fix `DB_*` in [`.env` on the server](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-6-upload-env) or the [database user's access](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-4-create-the-database-and-email-account). On a first deployment, check this first.
+3. If `migrate` failed for another reason, [check and fix the database](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#if-a-deployment-fails).
+4. For any other command, compare the message in the log with the list under "The site returns 500 after a deployment" below.
+5. Fix the cause and deploy again.
+6. On a first deployment, if it keeps failing at "Enable maintenance mode" after your fix, delete `vendor/autoload.php` in the deployment directory on the server and run it again. The step tries to run the broken code from last time before your fix arrives.
+
+### "Verify release health" fails
+
+The new files are in place, but `/up` isn't responding properly. In the message that starts with `Release health check failed`, look at what follows `returned`.
+
+| Value | What to check |
+| --- | --- |
+| `400` | Whether `APP_URL` in `.env` matches the real host. If not, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env) |
+| `500` | "The site returns 500 after a deployment" below |
+| `no response` | [Checklist 1-2 and 1-3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#1-2-web-records-are-proxied) |
+| `302`, `401`, `403` | [The service token](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-service-token-doesnt-work) and [403 errors](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#you-get-403-even-through-cloudflare) |
+| `HIT` | [`/up` is cached](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#up-is-cached) |
+| `no cf-cache-status` | Any Worker or rule that applies to `/up` |
+
+### The site returns 500 after a deployment
+
+Find the exception message in `storage/logs/laravel-<date>.log` on the server.
+
+- `APP_DEBUG must be disabled in production and develop.`: Set `APP_DEBUG` in `.env` to `false`.
+- `PASSKEYS_USER_HANDLE_SECRET must be set in production.`: Give `PASSKEYS_USER_HANDLE_SECRET` in `.env` a value.
+- No message: Check that 「PHP Ver.切替」 (PHP version) in XServer is set to PHP 8.5.
+
+If `.env` is wrong, [change it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-a-value-in-env). You don't need to deploy again.
+
+If you still can't tell, look for the cause in the server panel's 「[エラーログ](https://www.xserver.ne.jp/manual/man_server_logerror.php)」 (error log).
+
+Use [checklist 2-3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#2-3-up-returns-200) to confirm that it's fixed.
+
+### The site stays on the maintenance page
+
+A deployment stopped partway. Follow [If a deployment fails](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#if-a-deployment-fails).
 
 ## Cloudflare and Access
 
-All fixes below **keep web records Proxied and Full (strict) enabled**. Never switch Proxy to DNS only or lower the encryption mode to troubleshoot.
+**Even while you investigate, keep the DNS records Proxied and the encryption mode on Full (strict).** Relaxing them can leak the secret header.
 
-### Requests through Cloudflare get 403
+### You get 403 even through Cloudflare
 
-- **Blocked by Cloudflare**: Check the Events tab in **Security > Analytics** for WAF or Bot Fight Mode blocks ("The WAF blocks legitimate traffic").
-- **Origin secret mismatch**: Verify the Transform Rule includes the host, is enabled, matches GitHub's `CLOUDFLARE_PROXY_SECRET`, and has been deployed. If unsure, realign both via "Managing Access service tokens, proxy secrets, and emergency closure" in [[Deployment and Operations|Deployment-and-Operations]].
-- **Unlisted host**: Check that `.htaccess` and `.htaccess.develop` use your actual domain.
-- **XServer controls**: Check XServer's 「WAF設定」 and 「アクセス制限」.
-- `403` for dotfiles like `.env` is expected.
+Check these from top to bottom. If you just changed the secret header value, start at 6. A 403 for dotfiles such as `.env` is normal.
 
-### Access sign-in fails
+1. Are the web DNS records Proxied? With DNS only, the secret header isn't added.
+2. Is the deployment target still [closed](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-5-close-the-deployment-target)? Once closed, it returns 403 until `delivery` succeeds.
+3. Does Events under **Security > Analytics** show a blocked request? If so, go to [The WAF blocks legitimate requests](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-waf-blocks-legitimate-requests).
+4. Do `.htaccess` and `.htaccess.develop` contain your own domain?
+5. Is the Transform Rule active, and does its expression include the host?
+6. Do the Transform Rule and `CLOUDFLARE_PROXY_SECRET` in GitHub have the same value? Has `delivery` succeeded since you changed it?
+7. Is 「WAF設定」 (WAF) or 「アクセス制限」 (access restrictions) in XServer blocking the request?
 
-- The user is an active **member** of the Cloudflare account (not Pending on **Members**).
-- Their email is in **Include: Emails** of the Allow policy and matches the Cloudflare account they signed in with.
-- The policy combines "Include: Emails" with "Require: Cloudflare Account Member" (putting emails in Require blocks everyone).
-- The Cloudflare Identity Provider is selected and has "Restrict to account members" enabled.
-- Check Zero Trust Access authentication logs for the exact rejection reason.
+If you can't tell whether the values in 6 match, [set both to a new value](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#change-the-secret-header-value).
 
-### Access sign-in loops
+### You can't sign in through Access
 
-- Clear cookies for both the app host and `<team-name>.cloudflareaccess.com`.
-- Check that no application besides the ACME exception overlaps the same host (put `example.com` and `www.example.com` in one app for pre-launch Production).
-- Confirm encryption mode is Full (strict) (Flexible loops origin HTTPS redirects).
+- Is the person active under **Members** in Cloudflare, not Pending?
+- Does Include in the Allow policy contain their email address?
+- Is `Cloudflare Account Member` the only entry under Require?
+- Are they signing in with the Cloudflare account for that email address?
 
-### Anonymous requests are not redirected to Access's sign-in
+The Access logs in Zero Trust show why a sign-in was refused.
 
-- Confirm the whole-host Access app has an empty Path (and covers `www.example.com` for pre-launch Production).
-- Confirm no non-ACME application, Bypass policy, or public exception matches paths under the host (especially `/up`).
-- On 401 responses: confirm all three settings are Off ("401 Response for Service Auth policies", "Managed OAuth", and "Return 401 response for non-browser traffic").
-- On a public Production without Access, delete leftover `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` from GitHub's `Production` environment.
+### The Access sign-in repeats
 
-### The service token is not accepted
+- Delete the cookies for your host and for `<team-name>.cloudflareaccess.com`, and try again.
+- Check that no other application covers the same host, apart from the one for certificate renewal.
+- Check that the encryption mode is Full (strict).
 
-- Confirm the token is neither expired nor disabled (see "Managing Access service tokens, proxy secrets, and emergency closure" in [[Deployment and Operations|Deployment-and-Operations]]).
-- Confirm GitHub's `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` match the environment's token.
-- Confirm the Access application attaches a Service Auth policy including that token.
+### Unauthenticated requests aren't sent to the Access sign-in page
 
-### Direct requests reach the origin
+- Are the web DNS records Proxied? With DNS only, Access doesn't apply.
+- Does the Access application include the host, with Path empty? A Production site before launch needs `www.example.com` too.
+- Is there a Bypass anywhere other than certificate renewal? `/up` must not have one either.
+- If you get 401, are all three of these off?
+  - **401 Response for Service Auth policies** in the application
+  - **Managed OAuth** in the application
+  - **Return 401 response for non-browser traffic** in Access settings
+- If `delivery` reports this error for a live Production site, delete the leftover `CLOUDFLARE_ACCESS_CLIENT_ID` and `CLOUDFLARE_ACCESS_CLIENT_SECRET` from the `Production` environment.
 
-- First deployment has not completed yet (origin protection takes effect when the new `.htaccess` is deployed).
-- XServer's 「サーバーキャッシュ設定」 or 「Xアクセラレータ」 is ON (turn server cache OFF first, then redeploy).
-- A top-level `Require` was added to `.htaccess`, combining with the secret check via OR (place conditions inside `RequireAll`).
-- `/.well-known/acme-challenge/` is directly reachable by design.
+### The service token doesn't work
 
-### Visitor IP addresses are not restored
+- Has it expired? If so, [replace it with a new one](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#update-a-service-token).
+- Do the two secrets in GitHub match the service token for this environment? GitHub doesn't show secret values, so save the values you stored again.
+- Does the application have the [Service Auth policy](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#8-3-create-the-policies), and does its Include contain that service token?
 
-- Pseudo IPv4 under **Network** is not set to "Overwrite Headers".
-- "Remove visitor IP headers" under **Rules > Settings > Managed Transforms** is Off.
-- No app config trusts `X-Forwarded-For` or rewrites client IPs (`public/index.php` accepts `CF-Connecting-IP` only when the secret matches).
-- Cloudflare edge IPs in XServer's access log are expected.
+### XServer can be reached directly
+
+- Have you deployed yet? The check takes effect after the first deployment.
+- Are 「サーバーキャッシュ設定」 (server cache) and 「Xアクセラレータ」 (X Accelerator) off in XServer? Turn off the server cache first, then deploy again.
+- Did you add a `Require` at the outermost level of `.htaccess`? Add conditions inside `RequireAll`.
+
+Only paths under `/.well-known/acme-challenge/` can be reached directly, for certificate renewal.
+
+### The visitor's IP address is wrong
+
+- Is Pseudo IPv4 under **Network** set to Overwrite Headers? It shouldn't be.
+- Is Remove visitor IP headers under **Rules > Settings** off?
+- Did you add a setting to the app that trusts `X-Forwarded-For`? Remove it.
+
+It's normal for XServer's access log to show Cloudflare's IP addresses.
 
 ### `/up` is cached
 
-A Cache Rule is making `/up` (or all URLs) cacheable. Exclude `/up` from that rule and purge `/up` via **Caching > Configuration > Purge Cache > Custom Purge**.
+1. Under **Rules**, remove any rule that caches `/up` or every URL.
+2. Under **Caching > Configuration > Purge Cache > Custom Purge**, purge the URL of `/up`.
 
-### Static files do not update
+### Static files don't update
 
-- Vite assets (`/build/assets/`) have content-hashed filenames and never stay stale.
-- Unhashed static files (`favicon.ico`, Open Graph image, `robots.txt`, etc.) cache for Cloudflare's default 2 hours; use Custom Purge for immediate refresh.
-- Turn XServer's 「ブラウザキャッシュ設定」 OFF if enabled.
-- During debugging, **Caching > Configuration > Development Mode** temporarily pauses caching (auto-expires after 3 hours).
+Files whose names don't change, such as `favicon.ico` and the OGP image, stay in Cloudflare for about two hours.
 
-### The WAF blocks legitimate traffic
+- To see a change right away, purge the URL with Custom Purge.
+- Check that 「ブラウザキャッシュ設定」 (browser cache) in XServer is off.
 
-- Inspect the rule in **Security > Analytics** (Events tab) and exempt only the specific condition (such as a path) via a WAF custom rule; do not disable the WAF globally.
-- Blocks by XServer's 「WAF設定」 show an XServer error page and do not appear in Cloudflare logs.
-- If `delivery` checks are blocked, confirm Bot Fight Mode is Off.
+This doesn't affect files in `/build/assets/`, because their names change with their contents.
 
-## SSL
+### The WAF blocks legitimate requests
 
-All SSL fixes keep Proxied records and Full (strict) in place.
+- Find the rule in Events under **Security > Analytics**. Add an exception only for the condition that matched by mistake. Don't turn off the whole WAF.
+- Blocks by XServer's 「WAF設定」 (WAF) don't appear in Cloudflare. Check them in XServer.
+- If the `delivery` checks are blocked, confirm that Bot Fight Mode is off.
+
+## Certificates
+
+**Keep Proxied and Full (strict) even when you have certificate problems.**
 
 ### 525, 526, and other SSL errors
 
-Cloudflare returns `526` (invalid certificate) or `525` (TLS handshake failure) when it cannot validate XServer's origin certificate:
+Cloudflare can't verify the XServer certificate. Use [checklist 1-3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#1-3-the-certificates-are-valid) to see when the XServer certificate expires and which hosts it covers.
 
-- Check expiry and covered hosts via [[Verification Checklist|Verification-Checklist]] 1-4.
-- **Expired**: follow "SSL certificate monitoring and DNS-validation recovery" in [[Deployment and Operations|Deployment-and-Operations]].
-- **Missing or uncovered host**: turn the domain or subdomain ON in XServer's 「SSL設定」 (step 6 of [[Cloudflare Setup|Cloudflare-Setup]]), and verify it was added to XServer.
-- Second-level subdomains like `a.dev.example.com` are outside Universal SSL; use first-level subdomains.
+| Situation | Fix |
+| --- | --- |
+| It has expired | [Reissue the certificate](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#reissue-a-certificate) |
+| It hasn't been issued, or a host is missing | [Issue the XServer certificate](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#6-issue-the-xserver-certificate) |
+| The host is a deeper subdomain such as `a.dev.example.com` | Change to a single-level subdomain such as `dev.example.com` |
+| The certificate is fine | Check that Cloudflare's A record matches the IP address under 「DNSレコード設定」 (DNS records) in XServer |
 
-### SSL cannot be issued with DNS validation
+### DNS validation doesn't issue a certificate
 
-When XServer reports 「トークンのDNSレコードが見つかりませんでした。」 or similar:
+This is for messages such as 「トークンのDNSレコードが見つかりませんでした。」 (the DNS record for the token was not found) in XServer. Check the following, then click 「ONにする」 (turn on) again.
 
-- **All** validation records shown by XServer are added.
-- Names do not duplicate `example.com`, and types/values match exactly (no trailing spaces or extra quotes).
-- Proxy status is DNS only (including CNAMEs).
-- Zone status is Active and nameservers switched cleanly (checklist 1-1).
-- Wait until both `dig` checks from step 6 of [[Cloudflare Setup|Cloudflare-Setup]] return the value before clicking 「ONにする」 again (retrying may generate new token values; update records accordingly).
-- If using DNSSEC, confirm registrar DS records match Cloudflare.
-- If using CAA records, confirm they authorize XServer's certificate issuer.
+- Did you add **all** the validation records shown?
+- Does a name contain `example.com` twice? Do the type and value match what XServer shows?
+- Is Proxy status set to DNS only?
+- Has the nameserver switch finished ([checklist 1-1](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#1-1-nameservers))?
+- Does `dig +short <type> <name> @1.1.1.1` return the value?
+- If you use DNSSEC, does the DS record at your registrar match Cloudflare's value?
+- If you have CAA records, do they allow the issuer of the XServer certificate?
 
-### The ACME challenge path does not work
+XServer may show new values when you try again. If so, update the records to match.
 
-When [[Verification Checklist|Verification-Checklist]] 3-2 prints `NG:`, diagnose from the status, URL, and cache header:
+### The certificate renewal path doesn't work
 
-- **URL is `cloudflareaccess.com`**: missing ACME Bypass app, wrong Path (must be `.well-known/acme-challenge/*`), wrong host, or wrong policy (must be `acme-challenge-bypass`: Bypass, Include Everyone).
-- **`403`**: probe placed inside `public/` instead of directly under the deploy directory, outdated `.htaccess` without the ACME exemption, or blocked by a Cloudflare WAF custom rule / XServer 「WAF設定」 / 「アクセス制限」.
-- **`404`**: file missing; confirm `delivery.yml` keeps `--exclude='/.well-known/acme-challenge/'`.
-- **Redirected to another host or URL**: verify `.htaccess` rule ordering and ensure XServer's 「サイト転送設定」 is unused.
-- **`526`**: origin certificate already expired; HTTP-01 cannot renew it, so reissue via DNS validation.
-- **`cf-cache-status` is `HIT` etc.**: remove the rule caching this path.
-- **Status 200 and matching URL, yet `NG`**: response body did not match `$probe` byte for byte (an error page or extra output was returned).
+Use the result of [checklist 3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#3-certificate-renewal-path).
 
-### SSL auto-renewal fails
+| Result | Fix |
+| --- | --- |
+| You're sent to the Access sign-in page | Check the host, path, and policy of the [renewal application](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#9-add-an-exception-for-certificate-renewal) |
+| `403` | Check that `.htaccess` has your own domain and that the deployment target isn't still [closed](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-5-close-the-deployment-target). Also check Cloudflare's WAF and 「WAF設定」 (WAF) and 「アクセス制限」 (access restrictions) in XServer |
+| `404` | Check that you put the file directly under the deployment directory, not in `public/`. If a deployment deleted it, check that `delivery.yml` contains `--exclude='/.well-known/acme-challenge/'` |
+| You're sent to another URL | Check 「サイト転送設定」 (site redirects) in XServer and the order of the rules in `.htaccess` |
+| `526` | The certificate has expired. [Reissue it](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#reissue-a-certificate) |
+| `cf-cache-status` is `HIT` | Remove the rule that caches this path |
+| `200`, but the text is different | Another page is responding. Check where you put the file, and check `DIR` |
 
-When XServer emails a renewal failure or expiry has not updated after the renewal window:
+### A certificate doesn't renew automatically
 
-1. Check the ACME path on every host covered by the certificate with section 3 of the [[Verification Checklist|Verification-Checklist]], fixing any `NG` via "The ACME challenge path does not work" above.
-2. Confirm XServer's 「アクセス制限」 and 「サイト転送設定」 are unused.
-3. Try manual renewal via 「更新」 in XServer's 「SSL設定」 (no 「更新」 button means renewal already succeeded).
-4. If manual renewal fails or the certificate expired, follow "SSL certificate monitoring and DNS-validation recovery" in [[Deployment and Operations|Deployment-and-Operations]] without waiting for expiry.
+Follow these steps when XServer emails you about a failure, or when a certificate hasn't renewed and fewer than 20 days remain.
 
-XServer does not guarantee auto-renewal behind Cloudflare's proxy; resolve or reissue via DNS validation without disabling Proxy or Full (strict).
+1. Use [checklist 3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#3-certificate-renewal-path) to check the renewal path, and fix it.
+2. Confirm that you don't use 「アクセス制限」 (access restrictions) or 「サイト転送設定」 (site redirects) in XServer.
+3. In XServer's 「SSL設定」 (SSL), select the domain and click 「更新」 (renew). It can take about an hour. Confirm the new date with [checklist 1-3](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#1-3-the-certificates-are-valid).
+4. If that doesn't work, [reissue the certificate](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#reissue-a-certificate) without waiting for it to expire.
 
-## Still stuck
+## If you're still stuck
 
-- Ask an agent to run `runtime-investigate` against a deployed environment.
-- Report suspected template bugs via an [issue](https://github.com/lefmarna/harnavel/issues). Report security vulnerabilities privately through "Report a vulnerability" on the repository's Security tab.
+- For problems in a live environment, you can have an AI agent investigate with the `runtime-investigate` skill ([[Working with AI Agents|Working-with-AI-Agents]]).
+- Report bugs in Harnavel as an [issue](https://github.com/lefmarna/harnavel/issues).
+- Don't describe vulnerabilities in a public issue. Use "Report a vulnerability" on the [Security tab](https://github.com/lefmarna/harnavel/security).
 
 ---
 

@@ -1,286 +1,294 @@
 [[日本語|Cloudflareのセットアップ]] | **English**
 
-This page walks through the Cloudflare (Free / Zero Trust Free) and XServer setup steps required before the first deployment. Next, prepare XServer and deploy via [[Deployment and Operations|Deployment-and-Operations]], then verify everything with the [[Verification Checklist|Verification-Checklist]].
+This page sets up your domain on Cloudflare and XServer before the first deployment. When you finish, continue to [[Deployment and Operations|Deployment-and-Operations]].
 
-Canonical design rationale and `delivery` assumptions live in [docs/infrastructure.md](https://github.com/lefmarna/harnavel/blob/main/docs/infrastructure.md) and [TADR-0019](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0019-cloudflare-in-front-of-xserver.md); see [[Architecture and Design|Architecture-and-Design]] for the full security and cost overview.
+Complete "2. Create a derived app" in [[Getting Started|Getting-Started]] first. If you started developing and already pushed `main`, you can still follow this page as is.
 
-> XServer's server panel is in Japanese. Screen names are quoted in Japanese with an English gloss on first mention.
+XServer's control panel is in Japanese, so this page gives its labels in Japanese with a translation.
 
-## Architecture prerequisites
+## How it works
 
-![Cloudflare + XServer Traffic, Access, and Origin Protection](images/cloudflare-xserver-en.png)
+Every visitor goes through Cloudflare. The server behind it, XServer, is called the **origin**. XServer checks for a secret header that Cloudflare adds, and answers 403 when it's missing. Develop also asks people to sign in through Cloudflare Access.
 
-| Environment | Cloudflare proxy | Origin protection | Cloudflare Access |
-| --- | --- | --- | --- |
-| Local | Not used | Not used | Not used |
-| Develop | Required | Required | Required |
-| Production (pre-launch) | Required | Required | Optional |
-| Production (public) | Required | Required | Not used, in principle |
+| Environment | Cloudflare and the secret header | Cloudflare Access |
+| --- | --- | --- |
+| Develop | Required | Required |
+| Production (before launch) | Required | Optional |
+| Production (after launch) | Required | Not used |
 
-- **Cloudflare proxy**: Web DNS records stay Proxied at all times, including during SSL issuance and renewal.
-- **Origin protection**: Cloudflare injects a secret header only on HTTPS requests, and XServer's Apache (`.htaccess`) checks its SHA-1 to reject direct hits with 403 before PHP boots.
-- **Cloudflare Access**: Authenticates human visitors to Develop (and optionally pre-launch Production) via Cloudflare accounts, cleanly separated from origin protection without Basic auth.
-- **Cost**: The Cloudflare side uses only Free + Zero Trust Free at no extra cost (free-tier limits and XServer-side costs are in [[Architecture and Design|Architecture-and-Design]]).
+[[Architecture and Design|Architecture-and-Design]] has a diagram. [TADR-0019](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0019-cloudflare-in-front-of-xserver.md) explains the reasons.
 
-### Example values used on this page
+### Rules to keep
 
-Production is `example.com` (with `www.example.com` redirecting to `example.com`), Develop is `dev.example.com`, mail is `mail.example.com`, app name is `my-app`, user email is `alice@example.com`, and XServer's IP is `203.0.113.10`. Replace them with your own values.
+Never change these two settings, during setup or later. Relaxing them even briefly can leak the secret header or allow direct access.
+
+- Keep the DNS records for web traffic **Proxied**
+- Keep the encryption mode on **Full (strict)**
+
+### Examples on this page
+
+Replace these with your own values.
+
+| Item | Example |
+| --- | --- |
+| Production | `example.com` (`www.example.com` redirects to it) |
+| Develop | `dev.example.com` |
+| XServer IP address | `203.0.113.10` |
+| App name | `my-app` |
+| Email address a user signs in to Cloudflare with | `alice@example.com` |
 
 ## Order of work
 
-Configure Develop first, finish Develop's initial deployment and [[Verification Checklist|Verification-Checklist]], then repeat per-environment steps for Production. Apps running on `main` alone skip Develop-specific steps.
+**Finish Develop first.** Once Develop is deployed and verified, repeat the per-environment steps for Production. If you use only `main`, set up only Production.
 
-| Step | Work | Scope |
-| --- | --- | --- |
-| 1 | Prepare accounts, Zero Trust, and GitHub Environments | Once |
-| 2 | Add domains on XServer and disable its caches | Per environment |
-| 3 | Add the domain to Cloudflare and arrange DNS records | Zone (records per environment) |
-| 4 | Configure SSL/TLS | Zone |
-| 5 | Switch nameservers to Cloudflare | Zone |
-| 6 | Issue XServer's free SSL via DNS validation | Per environment |
-| 7 | Configure origin protection | Per environment |
-| 8 | Configure Cloudflare Access | Develop (optional for pre-launch Production) |
-| 9 | Add the ACME challenge Bypass exception | Per Access-protected host |
-| 10 | Configure WAF, bots, caching, and visitor IPs | Zone |
-| 11 | Enable DNSSEC (optional) | Zone |
-| — | XServer setup, GitHub Secrets, first push and deployment | [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) |
-| — | Post-deploy verification | [Verification Checklist](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist) |
+| Step | Scope |
+| --- | --- |
+| 1. Prepare the accounts | Once |
+| 2. Add the domain to XServer | 2-1 and 2-3 once. 2-2 per environment |
+| 3. Create DNS records in Cloudflare | Per domain |
+| 4. Set up HTTPS | Per domain |
+| 5. Switch the nameservers | Per domain |
+| 6. Issue the XServer certificate | Per environment |
+| 7. Set up the secret header | Per environment |
+| 8. Set up Access | Develop, and Production before launch |
+| 9. Add an exception for certificate renewal | Each environment that uses Access |
+| 10. Check the other settings | Per domain |
 
-> **Ordering constraints**: Configure SSL/TLS mode and Proxied web records **before** switching nameservers. Because Cloudflare Access self-hosted apps require an **Active** zone, steps 8–9 run after the nameserver switch, followed by the first deployment.
+If you are moving a site that is already running, read this before step 5.
 
-> **Migrating an existing site**:
-> - **Existing private site**: To prevent exposure between zone activation and completing step 8 + first deployment, keep existing access restrictions in place or close the origin ("Close the deploy directory" in [[Deployment and Operations|Deployment-and-Operations]]) **before** switching nameservers.
-> - **Live public Production**: Skip step 6 if a valid XServer free SSL certificate already exists. Universal SSL activates 15 minutes to 24 hours after zone activation, so switch during low traffic.
+- **A private site**: Right after the switch, neither Access nor the secret header check is in place. Keep your current restrictions, or [close the deployment target](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-5-close-the-deployment-target) before you switch.
+- **A public site**: HTTPS may not work until Cloudflare issues its certificate. Switch when traffic is low. If the site already has a valid free SSL certificate from XServer, you can skip step 6.
+- **A site whose files you still need**: The first deployment deletes the files that are there now. Copy them somewhere else first.
+- **Other sites running on the same domain**, such as `blog.example.com`: In step 3, create a Proxied A record for each of them too. Without one, the site goes down when you switch nameservers. The encryption mode applies to the whole domain, so each site also needs a valid certificate.
 
-## 1. Prepare accounts and repository prerequisites
+## 1. Prepare the accounts
 
-1. **XServer and custom domain**: Have an active XServer plan and a custom domain whose nameservers you can change (no registrar transfer needed). Check for existing DNSSEC. If the command returns a DS record, follow the DNSSEC removal step in step 5:
-   ```bash
-   dig +short DS example.com
-   ```
-2. **Cloudflare account and 2FA**: Create an account and **enable two-factor authentication (2FA)** (mandatory, since this account controls DNS, origin secrets, Access, and Develop sign-in). For teams, invite members under **Members** with least privilege (anyone viewing Develop must still be invited with `Minimal Account Access` to satisfy step 8's Access policy; anyone who can view zone rules can read the origin secret, so limit admin roles and enable "2FA Enforcement").
-3. **Activate Zero Trust Free**: Open **Zero Trust** and enable the Free plan. Choose a team name (`https://<team-name>.cloudflareaccess.com/`) using only **lowercase letters, digits, and hyphens (`[a-z0-9-]+`)** because `delivery`'s pre-check validates that format, and avoid internal names you want to keep private.
-4. **Create GitHub Environments**: In your empty GitHub repository under **Settings > Environments**, create `Develop` and `Production` (add secrets in steps 7–8 and [[Deployment and Operations|Deployment-and-Operations]]; **do not push yet**).
-   - On GitHub Free, Environments are available for public repositories only; private repositories require a paid GitHub plan.
+1. Get a domain whose nameservers you can change.
+2. Create a Cloudflare account and **turn on two-factor authentication.** If other people need to see Develop, invite them from **Members** as follows.
+   - Give them the `Minimal Account Access` role. Anyone who can read your rules can also read the secret header value
+   - Turn on **2FA Enforcement** so that every member must use two-factor authentication
+3. Open **Zero Trust** in the dashboard, choose a team name, and pick the Free plan. It asks for payment details but doesn't charge you. The team name appears in the sign-in URL (`https://<team-name>.cloudflareaccess.com/`).
+4. In your GitHub repository, open **Settings > Environments** and create `Develop` and `Production`. GitHub Free offers environments only for public repositories.
 
-## 2. Add domains on XServer
+## 2. Add the domain to XServer
 
-### 2-1. Add the domain and subdomain
+### 2-1. Domain and subdomain
 
-In 「ドメイン設定」 (domain settings) and 「サブドメイン設定」 (subdomain settings) (「NS相違」 / nameserver mismatch is normal with external nameservers):
+Add both in the server panel (サーバーパネル). **Clear** the 「無料独自SSLを利用する」 (use free SSL) checkbox for both. You issue the certificates in step 6.
 
-1. Add `example.com` with **「無料独自SSLを利用する」 (use free SSL) unchecked** (SSL is issued via DNS validation in step 6).
-2. Add subdomain `dev` with document root `example.com/public_html/dev.example.com`, also leaving free SSL unchecked.
-3. Wait for provisioning (XServer states a few hours to 24 hours for a domain and roughly half a day for a subdomain).
+1. Under 「ドメイン設定」 (domains), add `example.com`.
+2. Under 「サブドメイン設定」 (subdomains), add `dev`. Set the document root to `example.com/public_html/dev.example.com`.
 
-- **First-level subdomain constraint**: Cloudflare Free Universal SSL covers only the apex (`example.com`) and first-level subdomains (`www.example.com`, `dev.example.com`). Never use deeper hostnames like `a.dev.example.com`.
+A domain can take up to 24 hours to take effect, and a subdomain about half a day. You can go on to step 3 without waiting, as long as both are ready by step 6. You can ignore the 「NS相違」 (nameserver mismatch) label.
 
-### 2-2. Disable XServer caches (exact order)
+You can't use deeper subdomains such as `a.dev.example.com`. Cloudflare's free certificate [doesn't cover them](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/).
 
-For each of `example.com` and `dev.example.com`, turn caches OFF **in this exact order**:
+### 2-2. Turn off caching
 
-| Order | Server panel screen | Setting |
-| --- | --- | --- |
-| 1 | 「サーバーキャッシュ設定」 (server cache) | OFF |
-| 2 | 「Xアクセラレータ」 (X Accelerator) | OFF |
-| 3 | 「ブラウザキャッシュ設定」 (browser cache) | OFF |
+For each environment's domain, turn these off **in this order.**
 
-- **Server cache and X Accelerator**: XServer warns these can serve responses without evaluating `.htaccess` access rules, so both must be OFF for origin protection (enabling server cache also enables X Accelerator, so turn server cache OFF first). Harnavel's `.htaccess` keeps `SetEnvIf Request_URI ".*" Ngx_Cache_NoCacheMode` across deployments.
-- **Browser cache**: When ON, XServer adds up to 7-day cache headers even to unhashed files (favicon, OGP image). Keep it OFF so the app and Cloudflare control caching.
+1. 「サーバーキャッシュ設定」 (server cache)
+2. 「Xアクセラレータ」 (X Accelerator)
+3. 「ブラウザキャッシュ設定」 (browser cache)
 
-### 2-3. Note XServer values for Cloudflare
+If 1 or 2 is on, XServer can answer without applying access restrictions. Turning on the server cache also turns on X Accelerator, so turn off the server cache first.
 
-Record from the server panel:
+### 2-3. Write down these values
 
-- **XServer IP address**: The `A` record for `example.com` in 「DNSレコード設定」.
-- **Mail DNS records** (if using XServer mail): MX (with priority) and SPF TXT (`v=spf1…`) in 「DNSレコード設定」; TXT name and value after enabling 「DKIM設定」; and the `_dmarc` TXT record from 「DMARC設定」 (starting with `p=none` / 「何もしない」 is recommended; the report address is published in DNS).
+- The A record for `example.com` under 「DNSレコード設定」 (DNS records). This is the XServer IP address.
+- The MX, SPF, DKIM, and DMARC values. In this guide, the app sends its email through XServer. If you use another email service, you don't need them. Enable DKIM and DMARC under 「DKIM設定」 and 「DMARC設定」 before you copy them.
 
-## 3. Add the domain to Cloudflare
+## 3. Create DNS records in Cloudflare
 
-Export existing DNS records and capture key records with `dig` before switching nameservers:
+First, save your current DNS records.
 
 ```bash
-dig +noall +answer example.com A example.com AAAA example.com MX example.com TXT \
-  www.example.com A dev.example.com A mail.example.com A _dmarc.example.com TXT
+dig +noall +answer example.com A example.com MX example.com TXT www.example.com A mail.example.com A
 ```
 
-Add the apex (`example.com`) under **Domains > Onboard a domain** on the **Free** plan and arrange **DNS Records**:
+Add `example.com` on the Free plan from **Domains > Onboard a domain**, and set the DNS records as follows.
 
-| Type | Name | Content | Proxy status | TTL | Purpose |
-| --- | --- | --- | --- | --- | --- |
-| A | `example.com` (`@`) | XServer IP address | Proxied | Auto | Production |
-| A | `www` | XServer IP address | Proxied | Auto | Production alternate host |
-| A | `dev` | XServer IP address | Proxied | Auto | Develop |
-| A | `mail` | XServer IP address | DNS only | Auto | Mail (MX target) |
-| MX | `example.com` (`@`) | `mail.example.com` (same priority as XServer) | DNS only | Auto | Receiving mail |
-| TXT | `example.com` (`@`) | XServer SPF value (`v=spf1…`) | DNS only | Auto | SPF |
-| TXT | Name from 「DKIM設定一覧」 | Shown value | DNS only | Auto | DKIM |
-| TXT | `_dmarc` | Value from 「DMARC設定」 | DNS only | Auto | DMARC |
-
-- **Keep web records Proxied at all times**: Never toggle them to DNS only, even for SSL issuance or renewal.
-- **Do not create AAAA records**: XServer IPv6 serving is not confirmed.
-- **Keep mail records DNS only**: Cloudflare's proxy relays HTTP/HTTPS only (omit mail rows if unused). Delete unused wildcard `*` records.
-- Because DNS-only records expose the origin IP, direct access is blocked by origin protection in step 7.
-
-Note the two assigned Cloudflare nameservers, and **wait until after step 4 to switch them**.
-
-## 4. Configure SSL/TLS
-
-Encrypt both hops: visitor to Cloudflare (Universal SSL) and Cloudflare to XServer (XServer free SSL):
-
-| Setting | Screen | Value |
-| --- | --- | --- |
-| SSL/TLS encryption mode | **SSL/TLS > Overview** | **Custom SSL/TLS** → **Full (strict)** |
-| Always Use HTTPS | **SSL/TLS > Edge Certificates** | On |
-| Universal SSL | **SSL/TLS > Edge Certificates** | Enabled (automatic on Free) |
-| Encryption-mode override rules | **Rules > Overview** | None |
-
-- **Why pin Full (strict)**: Flexible sends plain HTTP to XServer and Full skips certificate validation, so neither protects the origin secret header. Pin **Custom SSL/TLS** (not "Automatic SSL/TLS") and create no Configuration Rules that lower the mode.
-- **Why Always Use HTTPS**: The secret header is attached only to HTTPS requests, so plain HTTP reaching the origin gets 403 before redirecting.
-- On a new environment, 526 errors until step 6 completes are expected; never disable Proxy or relax the encryption mode.
-
-## 5. Switch nameservers to Cloudflare
-
-When migrating an existing site, check the notes under "Order of work" first.
-
-- **If DNSSEC is currently enabled**: When `dig +short DS example.com` in step 1 returned a value, disable DNSSEC at your registrar (remove DS records) and wait until `dig +short DS example.com` is empty (often 24–48 hours) before switching nameservers.
-
-1. At your registrar, replace all nameservers with only the two Cloudflare nameservers shown on the zone's **Overview**.
-2. Wait for **Active** status under **Domains** (up to 24 hours), confirm `dig +short NS example.com` returns only those two nameservers, and verify Universal SSL is active under **SSL/TLS > Edge Certificates** (15 minutes to 24 hours after activation).
-
-## 6. Issue XServer's free SSL via DNS validation
-
-Keeping Proxy enabled, issue origin certificates via XServer's 「他社ネームサーバーでのDNS認証」 (DNS validation for external nameservers), starting with Develop (`dev.example.com`) then Production (`example.com`):
-
-1. In XServer's 「SSL設定」 (SSL settings), select 「ON」 for the host and choose **「他社ネームサーバーでのDNS認証」**.
-2. Add **every** shown DNS record to Cloudflare **DNS Records** with Proxy status **DNS only** (including CNAMEs) and TTL Auto (verify `example.com` is not duplicated in the name).
-3. Verify both Cloudflare's authoritative nameserver and `1.1.1.1` return the expected values:
-   ```bash
-   ns=$(dig +short NS example.com | head -1)
-   dig +short <type> <name> "@$ns"
-   dig +short <type> <name> @1.1.1.1
-   ```
-4. Click 「ONにする」 in XServer and wait for 「SSL設定」 to show ON (up to ~1 hour).
-5. Verify the origin certificate and Full (strict) connectivity (check `www.example.com` too for Production):
-   ```bash
-   ORIGIN_IP=203.0.113.10
-   HOST=dev.example.com
-   openssl s_client -connect "$ORIGIN_IP:443" -servername "$HOST" </dev/null 2>/dev/null \
-     | openssl x509 -noout -text | grep -E 'Subject:|Issuer:|Not (Before|After)|DNS:'
-   curl -sS -o /dev/null -w '%{http_code}\n' --resolve "$HOST:443:$ORIGIN_IP" "https://$HOST/"
-   curl -sS -o /dev/null -D - "https://$HOST/" | grep -iE '^(HTTP/|cf-cache-status:)'
-   ```
-   Expected: `DNS:` includes `$HOST` with future `Not After`, the first `curl` succeeds with no TLS error, and the second returns a non-`52x` status with `cf-cache-status: DYNAMIC` or `BYPASS`.
-
-Keep the validation records afterward and replace them when re-running DNS validation later (see [[Troubleshooting]] if issuance fails).
-
-## 7. Configure origin protection
-
-Generate **distinct values** for Develop and Production (64 hex chars; paste only into the Transform Rule and GitHub Secrets):
-
-```bash
-openssl rand -hex 32
-```
-
-1. **Create Request Header Transform Rules**: Under **Rules > Overview > Create rule > Request Header Transform Rule**, create and deploy one per environment (Free allows up to 10 active rules per zone):
-
-   | Field | Develop | Production |
-   | --- | --- | --- |
-   | Rule name | `add-origin-secret-develop` | `add-origin-secret-production` |
-   | Expression (Expression Editor) | `(http.host eq "dev.example.com" and ssl)` | `(http.host in {"example.com" "www.example.com"} and ssl)` |
-   | Modify request header | Set static | Set static |
-   | Header name | `X-Cloudflare-Proxy-Secret` | `X-Cloudflare-Proxy-Secret` |
-   | Value | Develop secret | Production secret |
-
-   - Include `www.example.com` in Production (it hits the origin before redirecting 301 to `example.com`). `and ssl` restricts injection to HTTPS requests; `Set static` overwrites spoofed client headers.
-2. **Register in GitHub Secrets**: Save the same value as `CLOUDFLARE_PROXY_SECRET` in that environment.
-
-- `delivery` injects the secret's SHA-1 into `{CLOUDFLARE_PROXY_SECRET_SHA1}` in `.htaccess*` and `public/index.php` automatically (never put it in `.env`). **Origin protection activates only after the first deployment writes `.htaccess`.**
-- Only `/.well-known/acme-challenge/` is exempt. Because the origin does not verify Access JWTs, **a leaked Develop secret bypasses Access** (see [[Deployment and Operations|Deployment-and-Operations]] for emergency closure and rotation).
-
-## 8. Configure Cloudflare Access
-
-Required for Develop; optional for pre-launch Production (not used in principle for public Production).
-
-1. **Verify Identity Provider and org settings**:
-   - Under **Zero Trust > Integrations > Identity providers**, confirm `Cloudflare` is configured with **Restrict to account members** set to **On**.
-   - Under **Zero Trust > Access controls > Access settings**, confirm **Return 401 response for non-browser traffic** is **Off** (if shown).
-2. **Create the delivery service token**:
-   - Under **Zero Trust > Access controls > Service credentials > Service Tokens**, create `my-app-develop-delivery` and save the one-time **Client ID** and **Client Secret** in GitHub's `Develop` Environment secrets (`CLOUDFLARE_ACCESS_CLIENT_ID` / `CLOUDFLARE_ACCESS_CLIENT_SECRET`). Never reuse or mix up Service Tokens with Proxy Secrets.
-   - Enable an **Expiring Access Service Token** alert under account **Notifications**.
-3. **Create three policies** (**Zero Trust > Access controls > Policies**, default Session duration):
-
-   | Policy name | Action | Include | Require |
-   | --- | --- | --- | --- |
-   | `my-app-develop-allow` | Allow | Emails: `alice@example.com`, `bob@example.com` | Cloudflare Account Member (leave account ID blank for current account) |
-   | `my-app-develop-delivery` | Service Auth | Service Token: `my-app-develop-delivery` | None |
-   | `acme-challenge-bypass` | Bypass | Everyone | None |
-
-   - Include combines with OR; Require combines with AND. Emails in Include + account membership in Require enforces "listed email **and** account member" (`acme-challenge-bypass` can be shared with pre-launch Production).
-4. **Create the whole-host application** (**Zero Trust > Access controls > Applications > Create new application > Self-hosted and private**):
-
-   | Field | Value |
-   | --- | --- |
-   | Application name | `my-app-develop` |
-   | Session Duration | 24 hours (default; shorten for stricter re-auth) |
-   | Public hostname | Subdomain: `dev`, Domain: `example.com`, **Path: empty** |
-   | Access policies | `my-app-develop-allow`, `my-app-develop-delivery` |
-   | Identity providers | Select `Cloudflare` only |
-   | Apply instant authentication | On |
-   | 401 Response for Service Auth policies (Additional settings) | **Off** |
-
-   After saving, open "Edit" and verify **Advanced settings > Managed OAuth** is **Off**.
-   - **Why Path is empty**: Protects every path including `/up` and static files (never Bypass `/up`; `delivery` checks it with the Service Token).
-   - **Why all three 401 settings must stay Off** (Return 401 response for non-browser traffic, 401 Response for Service Auth policies, Managed OAuth): `delivery` expects anonymous requests to redirect to Access login; returning 401 stops deployments.
-5. **Protecting a pre-launch Production**: Repeat with Production names (`my-app-production-delivery`, `my-app-production-allow`, `my-app-production`) covering both `example.com` and `www.example.com` (empty Path on both; see [[Deployment and Operations|Deployment-and-Operations]] when making Production public).
-
-## 9. Add the ACME challenge Bypass exception
-
-To allow XServer's routine ACME HTTP-01 SSL auto-renewal on Access-protected hosts, add a dedicated Bypass application strictly for `/.well-known/acme-challenge/*` (not needed for public Production).
-
-Under **Zero Trust > Access controls > Applications > Create new application > Self-hosted and private**:
-
-| Field | Develop | Pre-launch Production |
-| --- | --- | --- |
-| Application name | `my-app-develop-acme-challenge` | `my-app-production-acme-challenge` |
-| Public hostname | `dev.example.com` | `example.com`, `www.example.com` |
-| Path | `.well-known/acme-challenge/*` | Same |
-| Access policies | `acme-challenge-bypass` (Bypass, Include: Everyone) | Same |
-
-- **Because Bypass disables Access checks and logging completely, restrict it strictly to `.well-known/acme-challenge/*`.** Never Bypass `/.well-known/*`, `/up`, or app routes. Origin-side ACME exemptions are already built into Harnavel.
-- **Pre-deploy check**: Run [[Verification Checklist|Verification-Checklist]] items 2-1 and 2-9 across every Access-protected host (including `www.example.com` for pre-launch Production), because `delivery` checks only `HEALTHCHECK_URL`'s host.
-
-## 10. Configure WAF, bots, caching, and visitor IPs
-
-Configure or verify once for the zone:
-
-| Setting | Screen | Value | Kind |
+| Type | Name | Content | Proxy status |
 | --- | --- | --- | --- |
-| DDoS protection | None | Enabled automatically on all plans | Automatic |
-| Cloudflare Free Managed Ruleset | **Security > Settings** (Web application exploits) | **On** (default on Free) | Check |
-| Bot Fight Mode | **Security > Settings** (Bot traffic) | **Off** | Set |
-| Browser Cache TTL | **Caching > Configuration** | **Respect Existing Headers** (default is 4 hours) | Set |
-| Pseudo IPv4 | **Network** | Anything other than "Overwrite Headers" (default Off) | Check |
-| Remove visitor IP headers | **Rules > Settings > Managed Transforms** | **Off** | Check |
+| A | `@` | XServer IP address | **Proxied** |
+| A | `www` | XServer IP address | **Proxied** |
+| A | `dev` | XServer IP address | **Proxied** |
 
-- **WAF and Bot Fight Mode**: Keep DDoS protection and Free Managed Ruleset On (never disable WAF globally). Keep Bot Fight Mode Off because it can challenge GitHub Actions `curl` checks and cannot be exempted via custom rules. Optional custom WAF or Rate Limiting rules must never block `/.well-known/acme-challenge/*`, `/up`, or deployment probes (XServer's 「WAF設定」 is optional and adds blocks invisible in Cloudflare logs).
-- **Caching**: Rely on Cloudflare's default extension-based static caching (including Vite's `/build/assets/`); never add Cache Everything or cache `/up`.
-- **Visitor IP restoration**: `public/index.php` adopts `CF-Connecting-IP` only when the secret header matches. Keep `Pseudo IPv4: Overwrite Headers` and `Remove visitor IP headers` off, and do not trust `X-Forwarded-For` or add custom IP middleware.
+Add these for email. Without them, messages from the app may be treated as spam. Email can't go through Cloudflare, so set them to DNS only.
 
-## 11. Enable DNSSEC (optional)
+| Type | Name | Content | Proxy status |
+| --- | --- | --- | --- |
+| A | `mail` | XServer IP address | DNS only |
+| MX | `@` | `mail.example.com` (use the priority you wrote down) | DNS only |
+| TXT | `@`, the DKIM name, `_dmarc` | The SPF, DKIM, and DMARC values you wrote down | DNS only |
 
-After the zone is Active, enable **DNS > Settings > Enable DNSSEC**, register the shown DS record at your registrar, and verify:
+- Don't create AAAA records.
+- Delete imported records you don't use, such as `*`.
+
+Write down the two nameservers shown. **You switch to them after step 4.**
+
+## 4. Set up HTTPS
+
+| Screen | Setting | Value |
+| --- | --- | --- |
+| **SSL/TLS > Overview** | Encryption mode | **Full (strict)** under **Custom SSL/TLS** |
+| **SSL/TLS > Edge Certificates** | Always Use HTTPS | **On** |
+
+- Any mode other than Full (strict) can send the secret header in plain text or to a fake server.
+- Don't create a rule under **Rules** that changes the encryption mode.
+
+Until step 6 is done, the site shows errors such as 526.
+
+## 5. Switch the nameservers
+
+First, confirm that DNSSEC is off.
 
 ```bash
 dig +short DS example.com
-dig +dnssec example.com @1.1.1.1 | grep -E 'flags:'   # flags should include ad
 ```
 
-## Official manuals
+If anything appears, turn off DNSSEC at your domain registrar and wait until the output is empty. If you switch while DNSSEC is on, both the site and email stop working.
 
-- XServer (Japanese): [free SSL](https://www.xserver.ne.jp/manual/man_server_ssl.php) · [domain settings](https://www.xserver.ne.jp/manual/man_domain_setting.php) · [server cache](https://www.xserver.ne.jp/manual/man_server_cache.php) · [X Accelerator](https://www.xserver.ne.jp/manual/man_server_xaccelerator.php) · [browser cache](https://www.xserver.ne.jp/manual/man_server_expires.php) · [DKIM / DMARC / SPF](https://www.xserver.ne.jp/manual/man_mail_dkim.php)
-- Cloudflare: [Full setup](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/) · [SSL/TLS modes](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/) · [Universal SSL limitations](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/) · [Request Header Transform Rules](https://developers.cloudflare.com/rules/transform/request-header-modification/) · [Zero Trust Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Service Tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) · [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) · [Default cache behavior](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/)
-- GitHub: [Managing environments for deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+1. At your registrar, set the nameservers to the two from Cloudflare and nothing else.
+2. Wait for the change to take effect. It can take up to 24 hours.
+
+You're done when all three are true.
+
+- **Domains** shows the status **Active**
+- `dig +short NS example.com` returns only those two
+- **SSL/TLS > Edge Certificates** shows Universal SSL as active (15 minutes to 24 hours after the domain becomes Active)
+
+## 6. Issue the XServer certificate
+
+Issue the certificate through DNS validation and leave the records Proxied.
+
+1. In XServer's 「SSL設定」 (SSL), select the domain and choose 「他社ネームサーバーでのDNS認証」 (DNS validation with another company's nameservers).
+2. Add **all** the validation records shown to Cloudflare's DNS. Set Proxy status to **DNS only**.
+3. Confirm that the records resolve.
+   ```bash
+   dig +short <type> <name> @1.1.1.1
+   ```
+4. In XServer, click 「ONにする」 (turn on) and wait for it to take effect. It can take about an hour.
+5. Check the certificate. For Production, check `www.example.com` too.
+   ```bash
+   ORIGIN_IP=203.0.113.10
+   SITE=dev.example.com
+   openssl s_client -connect "$ORIGIN_IP:443" -servername "$SITE" </dev/null 2>/dev/null \
+     | openssl x509 -noout -text | grep -E 'Not After|DNS:'
+   curl -sS -o /dev/null -w '%{http_code}\n' "https://$SITE/"
+   ```
+
+It worked if `DNS:` includes `$SITE`, `Not After` is in the future, and `curl` returns anything other than 52x. If it fails, see [Troubleshooting](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#dns-validation-doesnt-issue-a-certificate).
+
+Keep the validation records until the next time you issue a certificate.
+
+## 7. Set up the secret header
+
+1. Generate a secret. **Always use different values for Develop and Production.**
+   ```bash
+   openssl rand -hex 32
+   ```
+2. In Cloudflare, create one rule per environment from **Rules > Overview > Create rule > Request Header Transform Rule**.
+
+   | Field | Develop | Production |
+   | --- | --- | --- |
+   | Name | `add-origin-secret-develop` | `add-origin-secret-production` |
+   | Expression | `(http.host eq "dev.example.com" and ssl)` | `(http.host in {"example.com" "www.example.com"} and ssl)` |
+   | Action | Set static | Set static |
+   | Header name | `X-Cloudflare-Proxy-Secret` | `X-Cloudflare-Proxy-Secret` |
+   | Value | The Develop secret | The Production secret |
+
+   Don't remove `and ssl` from the expression. It keeps the secret from being sent over plain HTTP.
+3. Save the same value as the secret `CLOUDFLARE_PROXY_SECRET` in the matching GitHub environment.
+
+Keep the secret in those two places only. Don't put it in `.env` or the repository. If it leaks, anyone can reach XServer directly without going through Cloudflare or Access. [[Deployment and Operations|Deployment-and-Operations]] explains what to do if that happens.
+
+XServer starts checking the header after the first deployment.
+
+## 8. Set up Access
+
+Do this for Develop, and for Production if you want to hide it before launch. For Production, replace `develop` with `production` and `Develop` with `Production` in steps 8 and 9. Everything here is under **Zero Trust**.
+
+### 8-1. Check the sign-in method
+
+- **Integrations > Identity providers** lists `Cloudflare` with **Restrict to account members** on. If it's missing, add it with **Add new identity provider**
+- **Return 401 response for non-browser traffic** under **Access controls > Access settings** is off
+
+### 8-2. Create a service token for deployment
+
+1. Under **Access controls > Service credentials > Service Tokens**, create `my-app-develop-delivery`. Choose a duration and note when it expires.
+2. Save the values shown as secrets in GitHub's `Develop` environment. **Save them in your password manager too.** The Client Secret appears only on this screen, and you need it again for the checks after deployment.
+   - Client ID → `CLOUDFLARE_ACCESS_CLIENT_ID`
+   - Client Secret → `CLOUDFLARE_ACCESS_CLIENT_SECRET`
+3. In your account's **Notifications**, turn on "Expiring Access Service Token Alert". Deployments stop when the token expires.
+
+### 8-3. Create the policies
+
+Create three policies under **Access controls > Policies**. Both environments use `acme-challenge-bypass`, so don't create it a second time.
+
+| Name | Action | Include | Require |
+| --- | --- | --- | --- |
+| `my-app-develop-allow` | Allow | Emails: `alice@example.com` | Cloudflare Account Member |
+| `my-app-develop-delivery` | Service Auth | Service Token: `my-app-develop-delivery` | None |
+| `acme-challenge-bypass` | Bypass | Everyone | None |
+
+Use the email address each person signs in to Cloudflare with. To let in more people, add their addresses to Include in `my-app-develop-allow`. If you list them under Require, nobody can get in.
+
+### 8-4. Create the application
+
+Create it from **Access controls > Applications > Create new application > Self-hosted and private**.
+
+| Field | Value |
+| --- | --- |
+| Application name | `my-app-develop` |
+| Public hostname | `dev.example.com`. **Leave Path empty** |
+| Access policies | `my-app-develop-allow` and `my-app-develop-delivery` |
+| Identity providers | `Cloudflare` only |
+| Apply instant authentication | On |
+| 401 Response for Service Auth policies | **Off** |
+
+After you create it, open **Advanced settings** on the edit screen and confirm that **Managed OAuth** is off.
+
+- For Production, add both `example.com` and `www.example.com` as public hostnames.
+- If any of the 401 settings is on, `delivery` fails its checks.
+
+## 9. Add an exception for certificate renewal
+
+XServer renews certificates through requests to `/.well-known/acme-challenge/`. In each environment that uses Access, create one more application that lets only this path through.
+
+| Field | Value |
+| --- | --- |
+| Application name | `my-app-develop-acme-challenge` |
+| Public hostname | The same hosts as step 8-4 |
+| Path | `.well-known/acme-challenge/*` |
+| Access policies | `acme-challenge-bypass` only |
+
+**Don't create a Bypass for any other path,** not even `/up`.
+
+Then go through 2-1 and 2-2 in the [[Verification Checklist|Verification-Checklist]]. This confirms that unauthenticated requests are stopped before the first deployment.
+
+## 10. Check the other settings
+
+| Screen | Setting | Value | Reason |
+| --- | --- | --- | --- |
+| **Security > Settings** | Bot Fight Mode | **Off** | It can block `delivery`'s checks, and you can't add exceptions |
+| **Security > Settings** | Cloudflare Free Managed Ruleset | On | Blocks common attacks |
+| **Network** | Pseudo IPv4 | Anything but Overwrite Headers | It would change the visitor's IP address |
+| **Rules > Settings** | Remove visitor IP headers | Off | The visitor's IP address would never arrive |
+| **Caching > Configuration** | Browser Cache TTL | Respect Existing Headers | Uses the app's own settings |
+
+Don't create rules that cache whole pages or `/up`.
+
+Once the nameserver switch is complete, you can turn on DNSSEC under **DNS > Settings** (optional). Register the DS record shown with your domain registrar.
+
+## Where to go next
+
+Continue to "Prepare the first deployment" in [[Deployment and Operations|Deployment-and-Operations]].
+
+## Official documentation
+
+- Cloudflare: [adding a domain](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/), [encryption modes](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/), [Request Header Transform Rules](https://developers.cloudflare.com/rules/transform/request-header-modification/), [Access applications](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/), [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/), [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/)
+- XServer (in Japanese): [domains](https://www.xserver.ne.jp/manual/man_domain_setting.php), [free SSL](https://www.xserver.ne.jp/manual/man_server_ssl.php), [server cache](https://www.xserver.ne.jp/manual/man_server_cache.php), [X Accelerator](https://www.xserver.ne.jp/manual/man_server_xaccelerator.php), [browser cache](https://www.xserver.ne.jp/manual/man_server_expires.php), [DKIM](https://www.xserver.ne.jp/manual/man_mail_dkim.php)
 
 ---
 

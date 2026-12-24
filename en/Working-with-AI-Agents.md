@@ -1,174 +1,135 @@
 [[日本語|AIエージェントとの開発]] | **English**
 
-This page details Harnavel's built-in AI-agent **Harness**: supported agents, Laravel Boost MCP, the end-of-turn verification hook, low-noise output, shared skills, spec-driven development, empirical skill and guideline evaluation, and using the deployment target XServer's API, CLI, and MCP. (For the overarching design rationale and limits of automated guarantees, see [[Architecture and Design|Architecture-and-Design]].)
+The repository includes settings for Claude Code, Codex, and Antigravity. This page covers what to prepare before you hand work to an agent, and what runs automatically.
 
-## Supported agents and entry point
+## Get started
 
-| Agent | Repository configuration |
+1. Create a worktree for the task and run `mise run setup` ([[Development Environment|Development-Environment]]).
+2. Keep the containers running and start your agent in that worktree.
+3. Describe the task. The agent reads [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md) and follows the project's rules.
+
+Laravel Boost and the PHP checks don't work while the containers are stopped.
+
+| Agent | Settings |
 | --- | --- |
-| Claude Code | `.claude/settings.json` (hook, MCP enablement), `.claude/skills/`, `.mcp.json` |
-| Codex | `.codex/config.toml` (hook, MCP), `.codex/agents/` (`explorer`, `spec-reviewer` subagents), `.agents/skills/` |
-| Antigravity | `.agents/mcp_config.json`, `.agents/hooks.json`, `.agents/skills/` |
+| Claude Code | `.claude/`, `.mcp.json` |
+| Codex | `.codex/`, `.agents/skills/` |
+| Antigravity | `.agents/` |
 
-Every agent starts from [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md), which condenses core rules (run PHP in Docker, start behavior changes with failing tests, run `mise run mutate:changed` after touching `mutates()` classes or their specs, keep only durable specs and essential comments) into roughly a dozen lines.
+The [Laravel Boost](https://github.com/laravel/boost) MCP server is also set up. Agents can use it to look up documentation for the installed Laravel version and the database schema.
 
-## Built-in verification and context mechanisms
+## Stop hook
 
-### Laravel Boost (MCP and generated guidance)
+When an agent tries to finish its turn, `scripts/hooks/stop-verify.mjs` checks the changes. If a check fails, the hook returns the output so the agent can fix the problem.
 
-Through the Laravel Boost MCP server, agents search version-matched official documentation (`search-docs`), inspect database schemas (`database-schema`), run read-only queries (`database-query`), and check browser logs. Because the server runs inside the `app` container, **keep containers running** while agents work.
+| Situation | What runs |
+| --- | --- |
+| There are uncommitted changes | Auto-fixes on the changed files, a format check, and a documentation link check |
+| Some changes aren't `.md` files | The above, plus lint, type checks, unused code checks, unit tests, and Larastan |
+| There are uncommitted changes or unmerged commits | The convention tests, and the Pest tests affected by the changes |
 
-Generated guidelines live in `docs/generated/boost.md`, with `config/boost.php` excluding defaults that conflict with Docker/XServer or overlap with static checks (`deployments`, `inertia-laravel/core`, `pest/core`, `php`, `pint/core`), Boost `rules`, and `infer-conventions`.
+If none of these apply, nothing runs. Larastan and Pest run only while the `app` container is running.
 
-### End-of-turn verification hook (`stop-verify.mjs`)
+In these cases, **the turn ends with checks still failing or skipped.** Read the message that appears. Antigravity shows no message, so check with `mise run verify:backend` and `pnpm check:hooks`.
 
-Whenever Claude Code, Codex, or Antigravity attempts to end a turn, `scripts/hooks/stop-verify.mjs` runs automatically:
-
-1. **Auto-format and safe fixes**: Runs `vendor/bin/pint --format=agent` on changed PHP files, Oxlint safe fixes on JS / TS, and Oxfmt on configs, CSS, Markdown, and source files.
-2. **File-type-gated parallel verification**: Based on changed file types, runs Oxlint (`lint:check` / `vp lint`), Oxfmt check, TypeScript (`types:check`), Knip (`unused:check`), unit tests (`test:unit` / `vp test`), Markdown link checks (`lint:docs`), Larastan (`composer analyse`), and **affected Pest tests (`vendor/bin/pest --tia --compact`)** in parallel.
-   - Pest runs through `scripts/run-pest-locked.sh` with per-worktree locking; if another Pest process holds the lock (exit code 75), the hook skips only the affected-test step.
-   - If PHP files changed while the `app` container is stopped, the hook blocks once to remind the agent to start it with `mise run up`.
-3. **Bounded feedback loop**: Each failure is trimmed to its first 40 lines. To prevent infinite loops on unfixable issues, **blocking is capped at 3 consecutive verification failures**; on the 4th attempt, the hook deletes the counter and permits stopping (sending remaining failures in `systemMessage` for Claude Code and Codex, or empty JSON `{}` for Antigravity, which has no message field; the counter resets on stop allowance, passing checks, or cleared changes, so the next stop request in the same session starts counting from 1 again).
-
-### Low-noise agent output (`laravel/pao` and `--format=agent`)
-
-`mise.toml` forwards agent environment variables (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, `ANTIGRAVITY_AGENT`) into the `app` container so `laravel/pao` automatically compacts Pest and Larastan output. Pint likewise runs with `--format=agent` so only actionable edits appear.
-
-### Skill and guideline evaluation harness (`scripts/eval-skill.ts`)
-
-Accumulating skills and guidelines bloats context and degrades quality and token efficiency. `scripts/eval-skill.ts` invokes the `claude` CLI (Claude Code) across disposable worktrees created from `HEAD` to benchmark a target ("with" vs. "without")—either a skill name or a `<file>#<section-or-text>` selector such as `docs/generated/boost.md#tests rules` (defaults to 3 runs per arm, `--max-budget-usd=10` per run; commit changes before running):
-
-- Compares feature/E2E task pass/fail, standard check pass/fail, skill invocations, hook rejections, turns, output tokens, USD cost, and runtime, recording runs in `scripts/eval-skill/results.jsonl`.
-- Run on Boost updates, skill/guideline edits, or model changes (not in CI). Puts a core Harness Engineering rule into practice: **remove items that do not improve outcomes, and when both arms fail, add a deterministic check instead of more prose.**
+- The hook returned failures three times and they still weren't fixed.
+- The `app` container was stopped. You may be told only once, partway through.
+- Another Pest process was running in the same worktree.
 
 ## Bundled skills
 
-Shared template procedures live in `.agents/skills/`, and Claude Code uses thin pointer wrappers under `.claude/skills/` referencing them (the two directories legitimately differ in frontmatter, wrappers, and sidecars, so derived apps keep each path byte-identical to its matching template path rather than reconciling the two trees against each other).
+### Skills you ask for by name
 
-### Template operations (invoked explicitly)
-
-| Skill | Purpose |
+| Skill | Use |
 | --- | --- |
-| `project-docs-init` | Initializes a derived app ([Getting Started](https://github.com/lefmarna/harnavel/wiki/Getting-Started)) |
-| `merge-template` | Pulls template updates and reconciles UI-bound E2E tests and upstream deletions ([Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template)) |
-| `absorb-from-apps` | Inventories drift across derived apps with `inventory.mjs` and adopts the cleanest improvements into the template |
-| `update-laravel-packages` | Upgrades Laravel, toolchain, and dependencies in two phases from a fresh reference app (template repo only) |
-| `runtime-investigate` | Inspects a deployed XServer environment read-only (see "Working with the deployment target XServer" on this page) |
-| `adr-compact` | Compacts ADRs down to active decisions (App ADRs only in derived apps) |
-| `prune-noise` | Audits and prunes redundant or obsolete comments, docs, ADRs, and tests against `AGENTS.md` and `docs/testing-as-spec.md` |
+| `project-docs-init` | Sets up a new derived app ([Getting Started](https://github.com/lefmarna/harnavel/wiki/Getting-Started)) |
+| `merge-template` | Pulls in template updates ([Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template)) |
+| `runtime-investigate` | Investigates live environments (see below) |
+| `adr-compact` | Tidies up design decision records |
+| `prune-noise` | Removes comments, docs, and tests that aren't needed |
+| `absorb-from-apps` | Brings improvements from derived apps back (used in the template) |
+| `update-laravel-packages` | Updates Laravel and its dependencies (used in the template) |
 
-### Implementation guides (activated automatically)
+Agents load the implementation guides for Laravel, Inertia, Tailwind CSS, testing, and so on by themselves when a task needs them.
 
-`laravel-best-practices`, `testing-best-practices`, `fortify-development`, `socialite-development`, `inertia-react-development`, `wayfinder-development`, `tailwindcss-development`, `frontend-design`
+### Build large features in stages (`kiro-*`)
 
-### Spec-driven development (`kiro-*`)
+These skills take a feature through requirements, design, tasks, and implementation, with your review at each stage. Don't use them for small changes.
 
-For larger features, these skills step through requirements → design → tasks → implementation with human review gates. Kiro reads canonical context (`AGENTS.md`, `GLOSSARY.md`, `docs/adr/`) directly without duplicate steering docs ([TADR-0008](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0008-kiro-without-steering.md)). Specs live in `.kiro/specs/`; small changes do not need this flow.
+| Stage | What to type |
+| --- | --- |
+| Decide how to proceed | `/kiro-discovery "what you want to build"` |
+| Start a spec | `/kiro-spec-init "feature description"` |
+| Requirements | `/kiro-spec-requirements <feature>` |
+| Design | `/kiro-spec-design <feature>` |
+| Tasks | `/kiro-spec-tasks <feature>` |
+| Implementation | `/kiro-impl <feature>` |
+| Check progress | `/kiro-spec-status <feature>` |
 
-```text
-# Discovery and path selection (creates brief.md and roadmap.md for multi-spec work)
-/kiro-discovery "what you want to build"
+[docs/generated/specs.md](https://github.com/lefmarna/harnavel/blob/main/docs/generated/specs.md) explains how to run the stages together and how to configure reviews.
 
-# Path A: Step-by-step specification with human review at each phase (standard)
-/kiro-spec-init "feature description"
-/kiro-spec-requirements <feature>          # requirements
-/kiro-spec-design <feature>                # design (optional: /kiro-validate-gap, /kiro-validate-design)
-/kiro-spec-tasks <feature>                 # task breakdown
+### General-purpose skills for your own setup (optional)
 
-# Path B: Single-spec quick generation (prompts by default; --auto runs without prompts)
-/kiro-spec-quick <feature> [--auto]
+General-purpose skills, such as design discussions or TDD, aren't bundled. You can install them in your own environment by following [mattpocock/skills](https://github.com/mattpocock/skills#installation-30-second-setup).
 
-# Path C: Multi-spec batch generation from roadmap.md (-y fast-track + cross-spec review)
-/kiro-spec-batch
+- **Don't install them inside the repository.** `.agents/skills/` and `.claude/skills/` must stay identical to the template.
+- Choose either the plugin or the copied files. Installing both gives you duplicate skills.
 
-# Implementation and progress check
-/kiro-impl <feature>                       # implementation (independent task review required by default)
-/kiro-spec-status <feature>                # progress check
-```
+## Investigate live environments
 
-- Without task numbers, `/kiro-impl` runs in autonomous mode (fresh subagent per sub-task); with task numbers (or on single-agent hosts), it implements in the main context. **By default (`--review required`), it uses an independent `kiro-review` subagent on capable hosts, even in manual mode** (falling back to main-context review otherwise); `--review inline` reviews in the parent/main context, and `--review off` skips task-local review.
-- Repeated rejections or blockers escalate to `kiro-debug` (capped at 2 rounds), and `kiro-verify-completion` checks fresh verification output before marking tasks done. `/kiro-validate-impl` runs automatically as the final gate in autonomous mode and is mandatory before finishing a feature under `--review off` (see [docs/generated/specs.md](https://github.com/lefmarna/harnavel/blob/main/docs/generated/specs.md)).
+Ask the `runtime-investigate` skill something like "Production is returning 500 errors" or "Is the cron job registered?" The agent checks as much as it needs, in this order.
 
-## Local engineering skills (`mattpocock/skills`, optional)
+1. The deployed release and the response from `/up`
+2. Cloudflare settings
+3. XServer error log
+4. XServer access log
+5. The list of cron jobs
 
-Project-agnostic engineering skills are kept out of the repository and installed locally from [mattpocock/skills](https://github.com/mattpocock/skills) (optional, though `grill-with-docs` and `domain-modeling` pair naturally with Harnavel's `GLOSSARY.md` and `docs/adr/`, alongside `tdd`, `codebase-design`, and `diagnosing-bugs`).
+It doesn't change any settings. If a change is needed, it reports what a person should do and stops.
 
-- **Avoid double registration**: Pick either plugin installation (auto-updating) or file-based installation (manual updates) per agent, never both.
-- **Install globally, not inside the repo**: Because `.agents/skills/` and `.claude/skills/` are synced via `merge-template`, pass `-g` when using `skills.sh`.
+It can't read Laravel's logs this way. To investigate a 500 error, give it the Discord alert or the `X-Request-Id` from the response.
+
+### Prepare access
+
+You do this once.
+
+1. **GitHub**: Sign in with `gh auth login`.
+2. **XServer**: In your [XServer account](https://secure.xserver.ne.jp/xapanel/login/xserver/), issue a key under 「APIキー管理」 (API key management). Set the permission to 「**読み取り専用**」 (read-only), limit it to the server you deploy to, and set an expiry date.
+3. Install the XServer CLI and register the key (Node.js 18 or later). Enter the key at the prompt. Passing it with `--api-key` leaves it in your shell history.
+   ```bash
+   npm install -g xserver-cli
+   xserver auth login
+   xserver --format json server cron list
+   ```
+   If the last command returns the list of cron jobs, you're done.
+4. **Cloudflare**: Set up read-only access for `cf` ([Verification Checklist](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#set-up-read-only-access-for-cf)).
+
+### Don't widen the permissions
+
+XServer's [API](https://www.xserver.ne.jp/manual/man_tool_api.php), [CLI](https://www.xserver.ne.jp/manual/man_tool_cli.php), and [MCP server](https://www.xserver.ne.jp/manual/man_tool_mcp.php) can also change server settings.
+
+- Give agents read-only access and nothing more. That limit is what keeps the environment safe ([TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)).
+- Leave deployment to `delivery`. Uploading files directly with XServer's official skills or MCP server skips the checks that run before a deployment.
+
+## Measure whether a skill or guideline helps
+
+`scripts/eval-skill.ts` has an agent solve the same task with and without a skill or guideline, then compares the results. It runs Claude Code many times, so **it costs money.** By default it runs three attempts with and three without, capped at 10 dollars each.
 
 ```bash
-# Claude Code (plugin, auto-updates)
-claude plugin install mattpocock-skills@claude-plugins-official
-
-# Codex (plugin, auto-updates at startup)
-codex plugin marketplace add mattpocock/skills
-codex plugin add mattpocock-skills@mattpocock
-
-# Antigravity / other agents (skills.sh, user-global, Node.js 22.20+)
-npx skills@latest add mattpocock/skills -g    # update with: npx skills@latest update -g
+node scripts/eval-skill.ts <target> <task> [runs]
 ```
 
-If picking individual skills, include `grilling` and `domain-modeling` with `grill-with-docs` (see the [mattpocock/skills installation guide](https://github.com/mattpocock/skills#installation-30-second-setup) for other hosts).
+Commit what you want to compare first. The [top of the script](https://github.com/lefmarna/harnavel/blob/main/scripts/eval-skill.ts) explains how to write the target and the task.
 
-- **Using `/setup-matt-pocock-skills`**: Harnavel already ships `GLOSSARY.md`, `docs/adr/`, and references to both in `AGENTS.md`, so you do not need `/setup-matt-pocock-skills` for `grill-with-docs`, `tdd`, or `diagnosing-bugs`. Run it in a derived app only if you use issue-tracker skills (`triage`, `to-spec`, `to-tickets`), keeping the generated `docs/agents/*.md` and `## Agent skills` section in `AGENTS.md` as app-owned config.
+## What each document is for
 
-## Working with the deployment target XServer
-
-XServer, the deployment target, officially supports server operations from AI agents and provides the following four tools in its [developer documentation](https://developer.xserver.ne.jp/) (available on the Standard, Premium, and Business plans). Because agents can work with the deployment target itself, the same agent can take you from local implementation to investigating live environments.
-
-| Tool | What it is |
-| --- | --- |
-| [XServer API](https://www.xserver.ne.jp/manual/man_tool_api.php) | A REST API for server information, cron, access / error logs, databases, mail, domains, SSL, DNS, and more. Each API key can be limited by permission ("all operations", "read-only", or "custom"), target servers, client IP, and expiry |
-| [XServer CLI](https://www.xserver.ne.jp/manual/man_tool_cli.php) | The npm package `xserver-cli` (the `xserver` command). `--format json` returns machine-readable output that agents can interpret directly |
-| [XServer MCP Server](https://www.xserver.ne.jp/manual/man_tool_mcp.php) | A local version (`xserver-mcp`) for Claude Code, Codex, Cursor, VS Code, and others, and a [remote version](https://www.xserver.ne.jp/manual/man_tool_mcp_remote.php) used as a Claude connector |
-| [XServer skills](https://developer.xserver.ne.jp/ai/skills/) | Agent skills for AI coding environments such as Claude Code, Cursor, and Gemini CLI |
-
-### Investigating live environments with `runtime-investigate`
-
-Harnavel bundles the `runtime-investigate` skill, which uses the XServer CLI and a **read-only API key**. Ask an agent something like "production is returning 500 errors" or "is cron registered?", and it narrows down the answer with the fewest queries, in this order ([TADR-0010](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0010-runtime-investigation.md)):
-
-1. Identify the live commit from `delivery` run history (`gh` CLI) and check the `/up` response
-2. XServer error log (500s that never reached Laravel, TLS, rewrite, or permission problems)
-3. XServer access log (whether requests arrived, their status and frequency)
-4. XServer cron entries
-
-When a change turns out to be needed, the agent does not look for another route; it reports the exact command for a person to run and stops. Laravel application logs (`storage/logs`) are not readable through the API, so hand the agent the `request_id` from the Discord notification or the response's `X-Request-Id` to correlate.
-
-**Setup (once, on each developer's machine)**:
-
-1. Issue a key under "API key management" (APIキー管理) in your [XServer account](https://secure.xserver.ne.jp/xapanel/login/xserver/). Choose **read-only** permission, limit the target to the deployment server, and set an expiry (also restrict the client IP if you work from a fixed address).
-2. Install and authenticate the XServer CLI (Node.js 18 or later). Also sign in to the `gh` CLI.
-   ```bash
-   npm install -g xserver-cli   # or, with mise: mise use -g npm:xserver-cli
-   xserver auth login           # enter the API key interactively (masked)
-   xserver --format json server cron list   # connectivity check
-   ```
-   Do not pass the API key with `--api-key` (it would remain in your shell history).
-
-### Rules for safe use
-
-- **Give agents read-only keys only**: The API, CLI, and MCP can also change cron, DNS, SSL, php.ini, and cache settings. A write-capable key lets an agent alter settings Harnavel depends on (caches off, `display_errors = Off`, DNS-validated SSL, cron, and so on).
-- **Leave deployment to `delivery`**: Harnavel deploys through `delivery`, which verifies Cloudflare and origin protection before replacing files. File uploads or direct deployments through the official skills or MCP skip those checks, so do not mix them in.
-- **Why Harnavel does not bundle an MCP server**: The safety boundary is the read-only key scoped to the target server; an MCP server or wrapper would add maintenance without strengthening it. An explicitly invoked skill also keeps operational detail out of ordinary development sessions (TADR-0010). If you use the MCP server personally, keep it read-only as well: give the local version a read-only API key, and for the remote version, which uses no API key, choose the "read-only" permission when linking your account.
-- **Rate limits**: The Standard plan allows 60 requests per minute and 10,000 per day (per server account). The skill starts from the smallest query, so ordinary investigations stay well within these limits.
-
-## Practical tips
-
-- **Use one worktree per task**: Separate databases and ports keep concurrent agents from colliding (up to nine extra worktrees; [[Development Environment|Development-Environment]]).
-- **Start behavior changes with failing tests and keep only durable specs**: Avoid duplicate or one-off tests, and run `mise run mutate:changed` locally after touching `mutates()` classes or their specs ([[Testing and Quality|Testing-and-Quality]]).
-- **Keep the `app` container running**: Laravel Boost MCP, `stop-verify.mjs`, and Git pre-commit PHP checks all run inside the active `app` container.
-- **Run Playwright serially within a worktree**: Runs in one worktree share its E2E database.
-- **Keep docs and comments minimal**: Retain only facts an agent would err without, and run `prune-noise` periodically to trim drift.
-
-## Context document ownership
-
-| Document | Role | Owner |
+| Document | Contents | In a derived app |
 | --- | --- | --- |
-| `AGENTS.md` | Agent rules and validation commands | Shared rules: template; app summary: app |
-| `GLOSSARY.md` | Domain terminology (current state only, no implementation details) | App |
-| `docs/adr/template/` | Template design decisions (TADR) | Template (read-only in derived apps) |
-| `docs/adr/NNNN-*.md` | App design decisions (App ADR) | App |
-| `docs/generated/` | Generated guidance for Laravel Boost and Kiro (pruned via `config/boost.php`) | Generated (do not hand-edit; Kiro exception in [TADR-0008](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0008-kiro-without-steering.md)) |
+| `AGENTS.md` | Rules for agents | Rewrite only the app summary |
+| `GLOSSARY.md` | Definitions of terms | Write the app's own terms |
+| `docs/adr/NNNN-*.md` | The app's design decisions | Write them in the app |
+| `docs/adr/template/` | The template's design decisions (TADRs) | Don't edit |
+| `docs/generated/` | Generated guidelines | Don't edit |
 
 ---
 

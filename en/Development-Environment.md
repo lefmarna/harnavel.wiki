@@ -1,121 +1,161 @@
 [[日本語|開発環境とコマンド]] | **English**
 
-This page explains Harnavel's local development environment: per-worktree isolation, parallel development with Orca or `git worktree`, port allocation, everyday commands, and pre-commit hooks.
+This page covers parallel development with worktrees and the commands you use every day. If you haven't set up an environment yet, start with [[Getting Started|Getting-Started]].
 
-## Environment design
+A worktree is a Git feature that gives one repository several working folders. This guide calls the folder you cloned first the **primary checkout**, and the ones you add later **additional worktrees**.
 
-When AI agents and humans work on multiple tasks concurrently, colliding containers, databases, and ports break the feedback loop. Each Harnavel application runs one shared MariaDB and one shared Mailpit across all of its worktrees, while completely isolating Nginx, PHP, and databases per worktree.
+## How the environment is laid out
 
-![Local Development Environment Architecture](images/local-dev-environment-en.png)
+Nginx, PHP, MariaDB, and Mailpit run in Docker. Vite and Playwright run on the host. Each app has a single MariaDB and a single Mailpit. The web server, PHP, and databases are separate for each worktree, so parallel tasks don't affect each other.
 
-- **Isolated databases, accounts, and test locking**: Development, Pest, and E2E each get separate databases and restricted accounts so test runs never overwrite development data. Inside a worktree, `scripts/run-pest-locked.sh` serializes DB-backed Pest processes so manual runs and agent verification hooks never race.
-- **Unified toolchain and low-noise output**: PHP, Composer, and Artisan run inside the `app` container, while `mise` pins Node and pnpm on the host from `mise.toml`. Pest and Larastan output is compacted automatically when run by an agent ([[Working with AI Agents|Working-with-AI-Agents]]).
-- **Accepted trade-offs**: Mail from all worktrees lands in the shared Mailpit, and browsers do not isolate cookies by port, so use a separate browser profile per worktree ([TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md)).
+```mermaid
+flowchart TB
+  subgraph primary["Primary checkout"]
+    direction LR
+    nginx0["Nginx"] --> app0["PHP (app)"]
+  end
+  subgraph extra["Additional worktrees (up to 9)"]
+    direction LR
+    nginx1["Nginx"] --> app1["PHP (app)"]
+  end
+  subgraph shared["Shared by the app"]
+    direction LR
+    db[("MariaDB<br/>databases per worktree")]
+    mail["Mailpit"]
+  end
+  primary --> shared
+  extra --> shared
+```
 
-## Port allocation
+- Development, Pest, and E2E use different databases. Running tests never deletes your development data.
+- All worktrees send mail to the same Mailpit, so their messages are mixed together.
+- Browsers don't separate cookies by port. Use a different browser profile for each worktree.
 
-Each application reserves a 100-port block starting at `DEV_PORT_BASE` in `.env.example` (`20000` for the template). `mise run setup` writes the computed ports into `.env` automatically; do not edit them by hand.
+[TADR-0014](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0014-shared-worktree-infrastructure.md) explains what is shared and why. TADRs record the template's design decisions.
 
-| Port | Purpose |
+## Ports
+
+Each app uses a block of 100 ports starting at `DEV_PORT_BASE` in the primary checkout's `.env`. The first value is copied from `.env.example`, which is `20000` in the template. `mise run setup` works out each port and writes it to `.env`.
+
+| Port | Use |
 | --- | --- |
-| base + 0 | Primary checkout Web (Nginx) |
-| base + 1 | Primary checkout Vite |
-| base + 2 | MariaDB (shared) |
-| base + 3 / + 4 | Mailpit SMTP / Web UI (shared) |
-| base + 5 | Primary checkout E2E server |
-| base + 10n + 0 / 1 / 5 | Web / Vite / E2E for the nth extra worktree (n = 1–9) |
+| base + 0 / 1 / 5 | Web / Vite / E2E for the primary checkout |
+| base + 2 | MariaDB |
+| base + 3 / 4 | Mailpit SMTP / web interface |
+| base + 10n + 0 / 1 / 5 | Web / Vite / E2E for the nth additional worktree (n is 1 to 9) |
 
-Up to nine extra worktrees can run concurrently. Run `mise run dev:info` to inspect the current worktree's URLs and database names.
+Run `mise run dev:info` to see the URLs and database name of the current worktree.
 
-## Developing in parallel with worktrees
+## Work in parallel with worktrees
 
-Create one branch and one worktree per task and merge via pull request. Branch from `develop` (or from `main` in apps without `develop`).
+Create a branch and a worktree for each task, and merge through a pull request. What you branch from depends on the state of your app.
+
+| State of the app | Branch from |
+| --- | --- |
+| It has a `develop` branch | `origin/develop` |
+| You have pushed only `main` | `origin/main` |
+| You haven't pushed anything | `main`. Push `main` before you open a pull request |
+
+You create `develop` when you deploy for the first time ([[Deployment and Operations|Deployment-and-Operations]]).
+
+### With `git worktree`
+
+Run these in the primary checkout. Replace `my-app` with the name of your primary checkout's folder, and `origin/develop` with the branch from the table above.
+
+```bash
+git fetch origin
+git worktree add ../my-app-feature -b feature/xxx origin/develop
+cd ../my-app-feature
+mise trust
+mise run setup
+mise run dev:info
+```
+
+When the work is done, push it with `git push -u origin feature/xxx` and open a pull request.
+
+**Set the pull request's base to the branch you started from.** Even if the app has `develop`, GitHub preselects the default branch, `main`. Merging into it deploys to Production.
+
+Always clean up in this order. `mise run worktree:remove` deletes that worktree's development, test, and E2E databases. `git worktree remove` deletes the folder, including `.env` and `storage`. Save any data you want to keep first.
+
+```bash
+mise run worktree:remove
+cd ../my-app
+git worktree remove ../my-app-feature
+```
+
+To use the merged changes in the primary checkout, switch it to the branch you merged into, then run `git pull` and `mise run setup`.
 
 ### With Orca
 
 1. Register the primary checkout in Orca.
-2. Create a worktree per task. The bundled `orca.yaml` runs `mise run setup` automatically and waits for completion before starting the AI agent.
-3. Archiving a worktree automatically runs `mise run worktree:remove`, deleting its containers, databases, database accounts, and port slot (save any data you need first).
+2. Create a worktree for each task. `mise run setup` runs automatically.
+3. Archive the worktree when you finish. `mise run worktree:remove` also runs automatically, which deletes the databases.
 
-Orca reads `orca.yaml` from the new checkout, so commit changes to it before creating a worktree.
+If you change `orca.yaml`, commit it before creating a worktree.
 
-### With `git worktree`
+### Rules to follow
 
-```bash
-git worktree add ../my-app-feature -b feature/xxx develop
-cd ../my-app-feature
-mise run setup
-mise run dev:info
+- **Don't move or delete the primary checkout**: It holds the shared database files.
+- **Don't share these between worktrees**: `.env`, `storage`, `vendor`, `node_modules`, `bootstrap/cache`, and `public/build`. Setup stops if any of them is a symbolic link.
+- **Leave `DB_URL` empty in `.env`**: A value there overrides the worktree's own database settings.
 
-# Clean up in this exact order
-mise run worktree:remove
-cd ../my-app && git worktree remove ../my-app-feature
-```
+An additional worktree's `.env` is copied from the primary checkout's `.env`. Put common values, such as Google sign-in keys, in the primary checkout so that new worktrees pick them up.
 
-### Operational constraints
+## Commands
 
-- **Never move or delete the primary checkout**: It owns the shared database data directory and registered environment path.
-- **Do not share generated or per-worktree paths**: `.env`, `storage`, `vendor`, `node_modules`, `bootstrap/cache`, and `public/build` must be real per-worktree files/directories. Setup refuses symlinks, so keep them out of Orca's Shared Paths too.
-- **Keep `DB_URL` empty**: Setting it overrides the worktree's database configuration.
-- **Use one browser profile per worktree**: Prevents sign-in cookies from colliding across ports.
-
-An extra worktree's `.env` starts as a copy of the primary checkout's `.env`, so local settings such as Google sign-in keys carry over automatically when placed in the primary checkout.
-
-## Everyday commands
-
-Routine tasks live under `mise run <task>` (`mise tasks` lists all tasks). See [[Testing and Quality|Testing-and-Quality]] for test and verification commands.
+Run `mise tasks` for the full list. Test and check commands are in [[Testing and Quality|Testing-and-Quality]].
 
 ### Environment
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `mise run setup` | Sets up or repairs the environment from scratch (safe to rerun) |
-| `mise run up` / `stop` / `down` | Starts / stops / removes containers (database data stays intact) |
-| `mise run dev:info` | Prints this worktree's URLs, database name, and Compose project |
-| `mise run infra:stop` | Stops shared MariaDB and Mailpit (run `mise run down` in every worktree first) |
-| `mise run worktree:remove` | Deletes an extra worktree's containers, databases, accounts, and port slot |
-| `mise run app` | Opens a shell inside the `app` container |
-| `mise run logs` / `ps` | Tails container logs / lists containers |
+| `mise run setup` | Creates or repairs the environment. Safe to run again |
+| `mise run up` / `stop` / `down` | Starts / stops / removes the containers. Database data stays. `up` also starts the shared MariaDB and Mailpit |
+| `mise run dev:info` | Shows this worktree's URLs and database name |
+| `mise run infra:stop` | Stops the shared MariaDB and Mailpit. Run `mise run down` in every worktree first |
+| `mise run worktree:remove` | Removes an additional worktree's containers, databases, and port slot |
+| `mise run app` | Opens a shell in the `app` container |
+| `mise run logs` / `ps` | Shows logs / lists containers |
 
 ### Database and Laravel
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `mise run migrate` / `rollback` / `status` | Runs migrations, rolls back, or checks status |
-| `mise run seed` / `fresh` | Seeds the database / rebuilds and seeds |
-| `mise run route` | Lists routes |
-| `mise run clear` | Clears application caches |
-| `mise run wayfinder` | Regenerates typed TypeScript route and action helpers |
-| `mise run page-props` | Regenerates Inertia props TypeScript types (`resources/js/types/page-props.ts`) |
-| `mise run composer:install` / `composer:update` | Runs Composer inside the container |
+| `mise run migrate` / `rollback` / `status` | Runs / rolls back / shows migrations |
+| `mise run seed` | Adds the seed data. Fails if the data is already there |
+| `mise run fresh` | **Empties the database**, rebuilds it, and adds the seed data |
+| `mise run route` | Lists the routes |
+| `mise run clear` | Clears the caches |
+| `mise run wayfinder` | Regenerates the TypeScript route functions |
+| `mise run page-props` | Regenerates the TypeScript types for page props |
+| `mise run composer:install` / `composer:update` | Runs Composer |
 
-Run other Artisan commands via `docker compose exec app php artisan …`.
+Run any other Artisan command with `docker compose exec app php artisan …`.
 
 ### Frontend
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `pnpm dev` | Starts the Vite dev server (HMR) |
-| `mise run assets` | Builds production assets and removes a stale `public/hot` left by a stopped Vite |
-| `pnpm fix` | Runs Oxlint auto-fixes and Oxfmt formatting |
-| `pnpm lint:check` / `types:check` / `unused:check` / `format:check` | Checks lint, TypeScript types, unused files/dependencies (Knip), and formatting |
+| `pnpm dev` | Starts the development server (Vite) |
+| `mise run assets` | Builds the assets. Also removes a `public/hot` file left by a stopped Vite |
+| `pnpm fix` | Applies lint fixes and formats the code |
 
-Never run two Vite servers in the same worktree (stopping one deletes `public/hot` and breaks the other). If pages look broken after stopping Vite, run `mise run assets`.
+Don't start two Vite servers in the same worktree. The second one exits with an error.
 
-## Pre-commit hooks
+## Pre-commit hook
 
-`pnpm install` (included in `mise run setup`) configures Vite+ Git hooks (`.vite-hooks/pre-commit`) that run on every commit:
+`mise run setup` turns on the checks that run before each commit.
 
-1. **Staged-file fixes and formatting**: Wayfinder regeneration and Pint (`--format=agent`) for PHP; Oxlint and Oxfmt for JS / TS / CSS / Markdown and config files.
-2. **Whole-project checks (`pnpm check:hooks`)**: Runs type-aware lint (`lint:check`), type checks (`types:check`), unused checks (`unused:check`), unit tests (`test:unit` / `vp test`), doc link checks (`lint:docs`), and Larastan (`analyse`) in parallel. Whole-project checks stay read-only so unstaged edits are never accidentally restaged ([TADR-0009](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0009-frontend-quality-harness.md)).
+1. It fixes and formats the staged files.
+2. It runs lint, type checks, unused code checks, unit tests, documentation link checks, and Larastan on the whole project.
 
-PHP checks run inside the `app` container, so keep containers running when committing. Although `core.hooksPath` is shared across worktrees, hook dispatchers are per checkout, so every new worktree needs `mise run setup` (or `pnpm install`).
+The PHP checks run inside the container, so keep the containers running when you commit. Each checkout needs its own setup. Run `mise run setup` in every new worktree. Without it, commits go through unchecked.
 
-## Further reading
+## Related documents
 
-- [docs/worktree-development.md](https://github.com/lefmarna/harnavel/blob/main/docs/worktree-development.md): worktree rules and caveats
-- [docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md): branching strategy and CI
+- [docs/worktree-development.md](https://github.com/lefmarna/harnavel/blob/main/docs/worktree-development.md): rules for running worktrees
+- [docs/branches-and-ci.md](https://github.com/lefmarna/harnavel/blob/main/docs/branches-and-ci.md): branches and CI
 
 ---
 
-← [[Getting Started|Getting-Started]] · [[Features and Customization|Features-and-Customization]] →
+← [[Architecture and Design|Architecture-and-Design]] · [[Features and Customization|Features-and-Customization]] →

@@ -1,30 +1,51 @@
 [[日本語|動作確認チェックリスト]] | **English**
 
-Use this checklist to verify that Cloudflare, XServer, and your deployment work as intended, covering settings `delivery` cannot inspect automatically (strict SSL mode, visitor IP settings, alternate hosts like `www`, and the ACME path). Run it after the first deployment (Develop, then Production), after changing infrastructure settings ([[Deployment and Operations|Deployment-and-Operations]]), and after pulling template updates ([[Syncing with the Template|Syncing-with-the-Template]]).
+Use this page to check that Cloudflare, XServer, and your deployments work as expected. It also covers the settings that `delivery` can't verify for you.
 
-If any item fails, check the referenced setup step or diagnose it in [[Troubleshooting]].
+| When | What to check |
+| --- | --- |
+| Before the first deployment | 1-1 to 1-4, 2-1, 2-2, and 6 |
+| After the first deployment | Everything, for Develop and for Production |
+| After you change a Cloudflare or XServer setting | The items related to that setting, and 6 |
+| After you pull in changes to deployment files | The items listed in [Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template#when-deployment-files-change) |
 
-## Ground rules
+If a check fails, follow the link under "If it fails".
 
-- **Through Cloudflare**: resolves via standard DNS. **Straight to the origin**: connects directly to XServer's IP via `curl --resolve` or `openssl s_client -connect <IP>`.
-- Never disable TLS verification (`curl -k`, etc.) during HTTPS checks.
-- Never pass secrets or Service Tokens directly on the command line (they leak into shell history and process lists); pass them via a temporary file with `curl -H @file`.
+## Before you start
 
-## Preparation
+The commands on this page need `gh` (signed in with `gh auth login`) and `jq`. Run them in the primary checkout. Elsewhere, your shell may not find `npm` or `cf`.
+
+A derived app has two remotes, so choose once which one `gh` uses.
 
 ```bash
-HOST=dev.example.com        # Host to verify (example.com for Production)
-ORIGIN_IP=203.0.113.10      # XServer IP address (A record in 「DNSレコード設定」)
-XSERVER="<server-id>@<ssh-host>"
-DIR="<environment's DEPLOY_DIRECTORY>"
+gh repo set-default <your-account>/my-app
 ```
 
-For Access-protected environments (Develop, pre-launch Production), store that environment's Service Token in a temporary header file and configure `auth`. For public Production, set `auth=()`.
+### Set the variables
+
+The commands on this page use the variables you set here. **Run this first even if you check only a few items.** If you open a new terminal, run it again.
+
+- `SITE` is the host to check. For Production, use `example.com`.
+- `ORIGIN_IP` is the XServer IP address.
+- `KEY`, `XSERVER`, and `DIR` are the values you chose in [3-1 of Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#3-1-connect-over-ssh). If you don't have them yet, leave them empty.
+
+```bash
+ZONE=example.com
+SITE=dev.example.com
+ORIGIN_IP=203.0.113.10
+KEY=~/.ssh/my-app-xserver-deploy
+XSERVER="<server-id>@<server-id>.xsrv.jp"
+DIR="<DEPLOY_DIRECTORY for this environment>"
+```
+
+### Pass the service token
+
+For an environment behind Access, put the [service token you saved](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#8-2-create-a-service-token-for-deployment) in a file. If you type it into a command, it stays in your shell history. Write the two lines below in the file that opens, and save it.
 
 ```bash
 headers=$(mktemp)
-"${EDITOR:-vi}" "$headers"  # Write the two lines below and save
-auth=(-H "@$headers")       # Use auth=() for public Production
+"${EDITOR:-vi}" "$headers"
+auth=(-H "@$headers")
 ```
 
 ```text
@@ -32,303 +53,333 @@ CF-Access-Client-Id: <Client ID>
 CF-Access-Client-Secret: <Client Secret>
 ```
 
-Commands with `"${auth[@]}"` check responses behind Access; commands testing anonymous behavior (2-1, 3-2, 3-3, etc.) omit it. Remove the header file with `rm -f "$headers"` when finished.
+- For a Production site that is live, run `auth=()` instead.
+- When you finish all the checks, delete the file with `rm -f "$headers"` before you close the terminal.
 
-## 1. DNS and SSL
+### Set up read-only access for `cf`
 
-### 1-1. Nameservers point to Cloudflare
-
-```bash
-dig +short NS example.com
-```
-
-Expected: only the two Cloudflare nameservers shown on the zone's **Overview**.
-If it fails: step 5 of [[Cloudflare Setup|Cloudflare-Setup]].
-
-### 1-2. Web records are Proxied (through Cloudflare)
+`cf` is Cloudflare's official CLI. This page uses it to read settings. A person signs in once at the start.
 
 ```bash
-dig +short A "$HOST"
-curl -sS -o /dev/null -D - "https://$HOST/" | grep -iE '^(server|cf-ray):'
+npm install --global cf
+cf auth create readonly --scopes zone.read zone-settings.read dns.read config-settings.read \
+  managed-headers.read bot-management.read account-settings.read access.read access-org.read \
+  access-service-token.read
 ```
 
-Expected: A record returns Cloudflare IPs rather than `$ORIGIN_IP`, and headers include `server: cloudflare` and `cf-ray`. Verify every web host (`example.com`, `www.example.com`, `dev.example.com`).
-If it fails: Proxy status in **DNS Records** (step 3 of [[Cloudflare Setup|Cloudflare-Setup]]).
-
-### 1-3. HTTPS works through Cloudflare
+Before you use it, check that the read-only sign-in is active.
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "https://$HOST/"
+cf auth whoami --profile readonly | jq '{authenticated, overridden: .profile.overridden}'
 ```
 
-Expected: `200` for public Production; `302` starting with `https://<team-name>.cloudflareaccess.com/` for Develop (and pre-launch Production). Origin reachability behind Access is checked in 2-4.
-If it fails: for `525` / `526`, see "525, 526, and other SSL errors" in [[Troubleshooting]].
+You can use it if `authenticated` is `true` and `overridden` is `false`.
 
-### 1-4. Both edge and origin certificates are valid
+- If `overridden` is `true`, `CLOUDFLARE_API_TOKEN` or `CF_API_TOKEN` takes priority. Remove both from your environment variables and from the repository's `.env`.
+- **Add `--profile readonly` to every command.** The sign-in created by a plain `cf auth login` can change settings.
+- If you have access to more than one account, find the domain's `account.id` with `cf zones list --profile readonly` and put it in the environment variable `CLOUDFLARE_ACCOUNT_ID`.
+- The permissions leave out Transform Rules on purpose. Reading them would show the secret header value.
+
+## 1. DNS and HTTPS
+
+### 1-1. Nameservers
 
 ```bash
-# Cloudflare edge certificate (through Cloudflare)
-openssl s_client -connect "$HOST:443" -servername "$HOST" </dev/null 2>/dev/null \
-  | openssl x509 -noout -text | grep -E 'Issuer:|Not After|DNS:'
-
-# XServer origin certificate (straight to the origin)
-openssl s_client -connect "$ORIGIN_IP:443" -servername "$HOST" </dev/null 2>/dev/null \
-  | openssl x509 -noout -text | grep -E 'Issuer:|Not After|DNS:'
-curl -sS -o /dev/null -w '%{http_code}\n' --resolve "$HOST:443:$ORIGIN_IP" "https://$HOST/"
+dig +short NS "$ZONE"
 ```
 
-Expected: two distinct certificates with different issuers/expiries, both covering `$HOST` under `DNS:` (edge may use `*.example.com`), with future `Not After` dates. The final `curl` prints a status without TLS errors (`403` after deployment). Every host listed in the origin certificate's `DNS:` entries must be checked in section 3.
-If it fails: "525, 526, and other SSL errors" in [[Troubleshooting]].
+- **Expected**: Only the two Cloudflare nameservers appear.
+- **If it fails**: [Switch the nameservers](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#5-switch-the-nameservers)
 
-### 1-5. Full (strict) is enabled (dashboard)
-
-Confirm **Full (strict)** under **Custom SSL/TLS** in **SSL/TLS > Overview**, and verify **Rules > Overview** has no rule lowering the encryption mode for Develop or Production hosts (`delivery` catches Flexible but cannot distinguish Full from Full (strict)).
-
-### 1-6. HTTP redirects to HTTPS (through Cloudflare)
+### 1-2. Web records are Proxied
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://$HOST/"
+dig +short A "$SITE"
+curl -sS -o /dev/null -D - "https://$SITE/" | grep -iE '^(server|cf-ray):'
 ```
 
-Expected: `301 https://$HOST/`. Access-protected hosts may redirect straight to Access sign-in; in that case confirm Always Use HTTPS is On in **SSL/TLS > Edge Certificates**.
-If it fails: Always Use HTTPS under **SSL/TLS > Edge Certificates**.
+- **Expected**: The IP addresses differ from `$ORIGIN_IP`, and you see `server: cloudflare` and `cf-ray`. For Production, check `www.example.com` too.
+- **If it fails**: [Create DNS records](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#3-create-dns-records-in-cloudflare)
 
-### 1-7. Alternate hosts redirect to the canonical URL (through Cloudflare, after Production deploy)
+### 1-3. The certificates are valid
+
+This checks both the Cloudflare certificate and the XServer certificate.
+
+```bash
+for target in "$SITE" "$ORIGIN_IP"; do
+  echo "--- $target"
+  openssl s_client -connect "$target:443" -servername "$SITE" </dev/null 2>/dev/null \
+    | openssl x509 -noout -text | grep -E 'Issuer:|Not After|DNS:'
+done
+curl -sS -o /dev/null -w '%{http_code}\n' --resolve "$SITE:443:$ORIGIN_IP" "https://$SITE/"
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "https://$SITE/"
+```
+
+**Expected**:
+
+- Both certificates have a `Not After` date in the future and list `$SITE` under `DNS:`. For Cloudflare, `*.example.com` is fine too.
+- The first `curl` returns a number without a certificate error. After you deploy, the number is `403`.
+- The second `curl` returns `200` for a live Production site, or `302` for an environment behind Access. For a Production site without Access, `403` is normal before the first deployment.
+
+**If it fails**: [525, 526, and other SSL errors](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#525-526-and-other-ssl-errors)
+
+Don't add `-k` to `curl`. It hides certificate problems.
+
+### 1-4. HTTP redirects to HTTPS
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://$SITE/"
+```
+
+- **Expected**: `301 https://$SITE/`. If you're sent to the Access sign-in page instead, check `always_use_https` in 6.
+- **If it fails**: [Set up HTTPS](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#4-set-up-https)
+
+### 1-5. `www` redirects to the main URL (Production, after you deploy)
 
 ```bash
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "${auth[@]}" "https://www.example.com/foo?bar=1"
 ```
 
-Expected: `301 https://example.com/foo?bar=1` (using Production's `auth`; skip before Production is deployed).
-If it fails: verify Production deployment, `.htaccess` domain edits ([[Deployment and Operations|Deployment-and-Operations]]), and `www.example.com` in the Transform Rule.
+- **Expected**: `301 https://example.com/foo?bar=1`
+- **If it fails**: Check the [domain](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations#1-replace-the-domain) in `.htaccess`, and check that the Transform Rule expression includes `www.example.com`.
 
 ## 2. Access and origin protection
 
-### 2-1. Anonymous requests redirect to Access sign-in (Develop, pre-launch Production)
+### 2-1. People who aren't signed in are stopped (environments behind Access)
+
+For a Production site before launch, change `dev.example.com` to `example.com www.example.com`.
 
 ```bash
-for host in dev.example.com; do        # example.com www.example.com for pre-launch Production
+for host in dev.example.com; do
   for target in / /up /favicon.ico; do
     curl -sS -o /dev/null -w "$host$target %{http_code} %{redirect_url}\n" "https://$host$target"
   done
 done
 ```
 
-Expected: every path on every host covered by the environment's Transform Rule returns `302` redirecting to `https://<team-name>.cloudflareaccess.com/`. `/up` must not be publicly accessible (`delivery` checks `HEALTHCHECK_URL`'s host only, so verify `www.example.com` here).
-If it fails: "Anonymous requests are not redirected to Access's sign-in" in [[Troubleshooting]].
+- **Expected**: Every line shows `302` and a URL that starts with `https://<team-name>.cloudflareaccess.com/`.
+- **If it fails**: [Unauthenticated requests aren't sent to the Access sign-in page](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#unauthenticated-requests-arent-sent-to-the-access-sign-in-page)
 
-### 2-2. Permitted users can sign in
+### 2-2. Only allowed people can sign in (environments behind Access)
 
-In a private browser window, open the environment URL (`https://dev.example.com/`; `https://example.com/` and `https://www.example.com/` for pre-launch Production). Confirm it goes straight to Cloudflare sign-in and displays the app for an allowed account email.
-If it fails: "Access sign-in fails" in [[Troubleshooting]].
+Open `https://$SITE/` in a private window.
 
-### 2-3. Unauthorized users are blocked
+- **Expected**: An allowed email address can sign in and see the app. Any other account is refused.
+- Before the first deployment, you may see XServer's default page or an error instead of the app. The check passes if you get through the Access sign-in.
+- If you have no other account to test with, confirm that the [policies](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup#8-3-create-the-policies) match the table.
+- **If it fails**: [You can't sign in through Access](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#you-cant-sign-in-through-access)
 
-Confirm that an unlisted email or a non-member Cloudflare account is denied. If no separate test account is available, verify in the dashboard that the Allow policy combines "Include: Emails" with "Require: Cloudflare Account Member".
-
-### 2-4. `/up` returns 200 with the Service Token (Develop, pre-launch Production)
-
-```bash
-curl -sS -o /dev/null -D - "${auth[@]}" "https://$HOST/up" | grep -iE '^(HTTP/|cf-cache-status:)'
-```
-
-Expected: `HTTP/2 200` (or `HTTP/1.1 200`) and `cf-cache-status: DYNAMIC` (or `BYPASS`).
-If it fails: "The service token is not accepted" in [[Troubleshooting]].
-
-### 2-5. Public Production `/up` returns 200
+### 2-3. `/up` returns 200
 
 ```bash
-curl -sS -o /dev/null -D - "https://example.com/up" | grep -iE '^(HTTP/|cf-cache-status:)'
+curl -sS -o /dev/null -D - "${auth[@]}" "https://$SITE/up" | grep -iE '^(HTTP/|cf-cache-status:)'
 ```
 
-Expected: `HTTP/2 200` (or `HTTP/1.1 200`) and `cf-cache-status: DYNAMIC` (or `BYPASS`) without tokens.
+- **Expected**: `HTTP/2 200` and `cf-cache-status: DYNAMIC` (or `BYPASS`).
+- **If it fails**: For 302, 401, or 403, see [The service token doesn't work](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-service-token-doesnt-work). For `HIT`, see [`/up` is cached](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#up-is-cached)
 
-### 2-6. Direct origin requests return 403 (straight to the origin)
+### 2-4. XServer refuses direct access
 
 ```bash
 for target in / /up /favicon.ico /public/favicon.ico /.well-known/passkey-endpoints; do
-  curl -sS -o /dev/null -w "$target %{http_code}\n" --resolve "$HOST:443:$ORIGIN_IP" "https://$HOST$target"
+  curl -sS -o /dev/null -w "$target %{http_code}\n" --resolve "$SITE:443:$ORIGIN_IP" "https://$SITE$target"
 done
 ```
 
-Expected: all `403`. `/.well-known/passkey-endpoints` also verifies the origin exemption has not widened beyond the ACME path (effective after the first deployment).
-If it fails: "Direct requests reach the origin" in [[Troubleshooting]].
+- **Expected**: Every line shows `403`.
+- **If it fails**: [XServer can be reached directly](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#xserver-can-be-reached-directly)
 
-### 2-7. `/public/` URLs redirect to canonical paths (through Cloudflare)
-
-```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "${auth[@]}" "https://$HOST/public/favicon.ico"
-```
-
-Expected: `308 https://$HOST/favicon.ico`.
-
-### 2-8. `.env` and root files are not exposed (through Cloudflare)
+### 2-5. Internal files aren't public
 
 ```bash
-for target in /.env /.htaccess /composer.json; do
-  curl -sS -o /dev/null -w "$target %{http_code}\n" "${auth[@]}" "https://$HOST$target"
+for target in /.env /.htaccess /composer.json /public/favicon.ico; do
+  curl -sS -o /dev/null -w "$target %{http_code} %{redirect_url}\n" "${auth[@]}" "https://$SITE$target"
 done
 ```
 
-Expected: `/.env 403`, `/.htaccess 403`, `/composer.json 404` (files outside `public/` are not served).
+**Expected**:
 
-### 2-9. Only one Access exception exists (dashboard)
+| Path | Response |
+| --- | --- |
+| `/.env`, `/.htaccess` | `403` |
+| `/composer.json` | `404` |
+| `/public/favicon.ico` | `308 https://$SITE/favicon.ico` |
 
-Under **Zero Trust > Access controls > Applications**, confirm each Access-protected host has exactly two applications (the whole-host app and `/.well-known/acme-challenge/*`), with no other Bypass or path overrides.
+## 3. Certificate renewal path
 
-## 3. ACME challenge path
+This uses a test file to check the path XServer needs for automatic renewal. Do it for every host listed under `DNS:` for the XServer certificate in 1-3.
 
-Verify the auto-renewal path for XServer free SSL using a temporary probe file across every host listed in the origin certificate from 1-4 (`example.com` and `www.example.com` for Production; `dev.example.com` for Develop).
-
-This verifies path reachability only; judge actual renewal results in "SSL certificate monitoring and DNS-validation recovery" under [[Deployment and Operations|Deployment-and-Operations]].
-
-### 3-1. Create the probe file
+**1. Create the file**
 
 ```bash
-probe="harnavel-acme-probe-$(openssl rand -hex 8)"
-ssh -p 10022 "$XSERVER" \
-  "mkdir -p -- '$DIR/.well-known/acme-challenge' && printf '%s' '$probe' > '$DIR/.well-known/acme-challenge/$probe'"
+probe="acme-probe-$(openssl rand -hex 8)"
+ssh -i "$KEY" -p 10022 "$XSERVER" \
+  "mkdir -p '$DIR/.well-known/acme-challenge' && printf '%s' '$probe' > '$DIR/.well-known/acme-challenge/$probe'"
 ```
 
-Place it under `.well-known/acme-challenge/` directly inside the deploy directory (not inside `public/`). Existing ACME challenge files remain untouched.
-
-### 3-2. Verify exact HTTP and HTTPS retrieval (through Cloudflare, anonymous)
+**2. Check that anyone can read it without signing in**
 
 ```bash
-expected_url="https://$HOST/.well-known/acme-challenge/$probe"
 for scheme in http https; do
-  hdr=$(mktemp) body=$(mktemp)
-  meta=$(curl -sS -L -D "$hdr" -o "$body" -w '%{http_code} %{url_effective}' "$scheme://$HOST/.well-known/acme-challenge/$probe")
-  code=${meta%% *}; url=${meta#* }
-  cache=$(awk '/^HTTP\//{c=""} tolower($0) ~ /^cf-cache-status:/{sub(/\r$/,""); c=$0} END{print c}' "$hdr")
-  if [ "$code" = "200" ] && [ "$url" = "$expected_url" ] && printf '%s' "$probe" | cmp -s - "$body" \
-    && printf '%s\n' "$cache" | grep -Eiq '^cf-cache-status: *(DYNAMIC|BYPASS)$'; then
-    echo "OK: $scheme -> $code $url ($cache)"
-  else
-    echo "NG: $scheme -> $code $url (${cache:-no cf-cache-status})"
-  fi
-  rm -f "$hdr" "$body"
+  echo "--- $scheme"
+  curl -sSL -D - -w '\n%{http_code} %{url_effective}\n' "$scheme://$SITE/.well-known/acme-challenge/$probe" \
+    | grep -iE "^(cf-cache-status:|$probe|[0-9]{3} )"
 done
 ```
 
-Expected: `OK:` for both `http` and `https`. This simultaneously verifies four requirements:
+**Expected**: Both `http` and `https` show these three.
 
-- Final HTTP status is `200`.
-- Final URL matches `https://$HOST/.well-known/acme-challenge/$probe` exactly (`http://` redirects via Always Use HTTPS without landing on Access sign-in or another host).
-- Response body matches `$probe` byte for byte.
-- The final response's `cf-cache-status` is `DYNAMIC` or `BYPASS` (not served from cache).
+- `cf-cache-status: DYNAMIC` (or `BYPASS`)
+- A line with only the same text as `$probe`
+- `200 https://$SITE/.well-known/acme-challenge/$probe`
 
-If it fails: "The ACME challenge path does not work" in [[Troubleshooting]].
-
-### 3-3. Other paths stay protected
+**3. Check that other paths are still protected** (environments behind Access)
 
 ```bash
 for target in /.well-known/acme-challenge /.well-known/security.txt /up; do
-  curl -sS -o /dev/null -w "$target %{http_code} %{redirect_url}\n" "https://$HOST$target"
+  curl -sS -o /dev/null -w "$target %{http_code} %{redirect_url}\n" "https://$SITE$target"
 done
 ```
 
-Expected: all `302` redirecting to Access sign-in on Develop (and pre-launch Production).
+**Expected**: Every line shows `302` and goes to the Access sign-in page.
 
-### 3-4. Delete only the probe file
+**4. Delete only the test file**
 
 ```bash
-ssh -p 10022 "$XSERVER" "rm -f -- '$DIR/.well-known/acme-challenge/$probe'"
+ssh -i "$KEY" -p 10022 "$XSERVER" "rm -f '$DIR/.well-known/acme-challenge/$probe'"
 ```
 
-Delete only the specific probe file by name; leave the directory and any other files (potentially in-flight renewal challenges) intact.
+Don't delete the directory or any other file. XServer may be using them for renewal.
 
-## 4. Caching, visitor IPs, and mail
+**If it fails**: [The certificate renewal path doesn't work](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-certificate-renewal-path-doesnt-work)
 
-### 4-1. Static file delivery and caching
+## 4. Caching, IP addresses, and email
 
-```bash
-asset=$(curl -fsS "${auth[@]}" "https://$HOST/" | grep -oE '/build/assets/[^"]+\.js' | head -1)
-if [ -z "$asset" ]; then
-  echo "NG: could not extract /build/assets/*.js from HTML" >&2
-else
-  echo "asset: $asset"
-  for i in 1 2; do
-    printf -- '--- #%d ---\n' "$i"
-    curl -sS -o /dev/null -D - "${auth[@]}" "https://$HOST$asset" \
-      | grep -iE '^(HTTP/|(cf-cache-status|cache-control|age|set-cookie):)'
-  done
-fi
-```
-
-Expected:
-
-- An asset path (`asset: /build/assets/…js`) is extracted and returns `HTTP/2 200` (or `HTTP/1.1 200`) on both requests (HTML fetch or extraction failures report `NG:`).
-- **Caching behavior**: Under Cloudflare defaults, static extensions such as `.js` are cached when returning `200` with no `Set-Cookie`, no cache-preventing `Cache-Control` (`private`, `no-store`, `no-cache`, `max-age=0`), and no authentication-triggered bypass.
-  - **Public Production**: Request #1 shows `cf-cache-status: MISS` (or `HIT` if already warm), and request #2 hitting the same edge node shows `cf-cache-status: HIT` with an `age` header.
-  - **Access-protected environments (Develop, pre-launch Production)**: Access authentication and headers can cause `cf-cache-status` to be `BYPASS` or `DYNAMIC`. As long as the asset returns HTTP `200`, this is expected; do **not** add a Cache Rule solely to force `HIT`.
-
-### 4-2. `/up` and dynamic pages are not cached
+### 4-1. Caching is correct
 
 ```bash
-for target in / /up; do
-  curl -sS -o /dev/null -D - "${auth[@]}" "https://$HOST$target" | grep -iE '^(HTTP/|(cf-cache-status|cache-control|age):)'
+asset=$(curl -fsS "${auth[@]}" "https://$SITE/" | grep -oE '/build/assets/[^"]+\.js' | head -1)
+for target in / /up "$asset" "$asset"; do
+  echo "--- $target"
+  curl -sS -o /dev/null -D - "${auth[@]}" "https://$SITE$target" | grep -iE '^(HTTP/|cf-cache-status:)'
 done
 ```
 
-Expected: both show `cf-cache-status: DYNAMIC` (or `BYPASS`), no `age`, and Laravel's `cache-control` (such as `no-cache, private`).
-If it fails: "`/up` is cached" in [[Troubleshooting]].
+**Expected**:
 
-### 4-3. Visitor IP addresses are restored
+- `/` and `/up` show `DYNAMIC` or `BYPASS`. If either shows `HIT`, [fix the rule](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#up-is-cached).
+- `/build/assets/….js` returns `200`. On a live Production site, the second request shows `HIT`.
+- In an environment behind Access, `/build/assets/….js` may never show `HIT`. That's normal as long as it returns `200`, and you don't need to add a cache rule.
 
-1. Sign in to the app in a browser, then open `https://<host>/cdn-cgi/trace` in the same browser and note `ip=`.
-2. Query the user's latest session IP on the server:
+### 4-2. The visitor's IP address arrives
 
+1. Sign in to the app in your browser. If you have no user, register one. In the same browser, open `https://<host>/cdn-cgi/trace` and note the value of `ip=`.
+2. Show the value recorded on the server. `EMAIL` is the email address of the user you signed in as.
    ```bash
    EMAIL=alice@example.com
-   ssh -p 10022 "$XSERVER" "cd '$DIR' && /usr/bin/php8.5 artisan tinker --execute='echo DB::table(\"sessions\")->join(\"users\", \"users.id\", \"=\", \"sessions.user_id\")->where(\"users.email\", \"$EMAIL\")->orderByDesc(\"sessions.last_activity\")->value(\"sessions.ip_address\"), PHP_EOL;'"
+   ssh -i "$KEY" -p 10022 "$XSERVER" "cd '$DIR' && /usr/bin/php8.5 artisan tinker --execute='echo DB::table(\"sessions\")->join(\"users\", \"users.id\", \"=\", \"sessions.user_id\")->where(\"users.email\", \"$EMAIL\")->orderByDesc(\"sessions.last_activity\")->value(\"sessions.ip_address\"), PHP_EOL;'"
    ```
 
-Expected: step 2 matches `ip=` from step 1 (Cloudflare edge IPs in XServer's access log are normal).
-If it fails: "Visitor IP addresses are not restored" in [[Troubleshooting]].
+- **Expected**: The two values match.
+- **If it fails**: [The visitor's IP address is wrong](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#the-visitors-ip-address-is-wrong)
 
-### 4-4. Mail delivery works (if using XServer mail)
+### 4-3. Email works
+
+Check this if the app sends its email through XServer.
 
 ```bash
 dig +short MX example.com
 dig +short A mail.example.com
-dig +short TXT example.com | grep 'v=spf1'
+dig +short TXT example.com
 dig +short TXT _dmarc.example.com
-dig +short TXT <name shown in 「DKIM設定一覧」>
+dig +short TXT <name shown under DKIM設定>
 ```
 
-Expected: MX points to `mail.example.com.` with XServer's priority, `mail.example.com` returns `$ORIGIN_IP`, and SPF, DMARC, and DKIM match XServer.
+**Expected**:
 
-Also send and receive a test email with an external provider (such as Gmail), confirming `spf=pass`, `dkim=pass`, and `dmarc=pass` in `Authentication-Results`, and test an application email (such as password reset).
+- MX returns `mail.example.com`, and `mail.example.com` returns the XServer IP address.
+- The SPF, DKIM, and DMARC values match what XServer shows.
+- You can send and receive between an XServer address and an outside address.
+- In the message that arrives outside, `Authentication-Results` contains `spf=pass`, `dkim=pass`, and `dmarc=pass`.
+- Email from the app arrives, such as a password reset.
 
 ## 5. Deployment
 
+For Production, change `develop` to `main`.
+
 ```bash
 gh run list --workflow delivery.yml --branch develop --limit 1
-gh run view <run ID> --verbose
+gh run view <ID from the output> --verbose
 ```
 
-Expected: the run succeeded, including "Verify Cloudflare before the release", "Deploy to XServer via Rsync", and "Verify release health" (use `--branch main` for Production).
-If it fails: "Deployment" in [[Troubleshooting]].
+- **Expected**: These three steps succeeded.
+  - "Verify Cloudflare before the release"
+  - "Deploy to XServer via Rsync"
+  - "Verify release health"
+- **If it fails**: [Deployment errors](https://github.com/lefmarna/harnavel/wiki/Troubleshooting#deployment)
 
-## 6. Dashboard-only checks
+## 6. Settings you can't see from outside
 
-Settings that neither commands nor `delivery` verify automatically. Review after configuration changes and periodically.
+If you don't use `cf`, compare the tables in steps 4, 8, 9, and 10 of [Cloudflare Setup](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup) with the dashboard.
+
+### Check with `cf`
+
+Finish [the setup](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist#set-up-read-only-access-for-cf) first, then run these commands. They don't change any settings.
+
+```bash
+cf dns records list --zone "$ZONE" --name-exact "$SITE" --profile readonly | jq -c '.[] | {type, name, proxied}'
+for name in ssl always_use_https pseudo_ipv4; do
+  printf '%s: ' "$name"; cf zones settings get "$name" --zone "$ZONE" --profile readonly | jq -c .value
+done
+cf rulesets entrypoint get http_config_settings --zone "$ZONE" --profile readonly
+cf managed-transforms list --zone "$ZONE" --profile readonly \
+  | jq '.managed_request_headers[] | select(.id == "remove_visitor_ip_headers").enabled'
+cf bot-management get --zone "$ZONE" --profile readonly | jq .fight_mode
+cf zero-trust organization get --profile readonly | jq .warp_auth_non_browser_401
+cf zero-trust access service-tokens list --profile readonly | jq -c '.[] | {name, expires_at}'
+```
+
+| What to check | Expected value |
+| --- | --- |
+| `proxied` on the A records for web traffic | `true` |
+| `ssl` | `"strict"` |
+| `always_use_https` | `"on"` |
+| `pseudo_ipv4` | Anything but `"overwrite_header"` |
+| `http_config_settings` | `"status":404` (no rules). If there are rules, none of them changes `ssl` |
+| `remove_visitor_ip_headers` | `false` |
+| `fight_mode` | `false` |
+| `warp_auth_non_browser_401` | Anything but `true` |
+| `expires_at` of the deployment service token | A future date |
+
+For an environment that uses Access, check the applications too.
+
+```bash
+cf zero-trust access applications list --profile readonly | jq '.[] | {
+  name, uris: [.destinations[]?.uri],
+  policies: [.policies[]? | {name, decision}
+    + ({include, require, exclude} | map_values([.[]? | keys[]]))],
+  service_auth_401_redirect, managed_oauth: .oauth_configuration.enabled}'
+```
+
+- For your hosts, `bypass` appears only on the application for `/.well-known/acme-challenge/*`, and its `include` contains only `everyone`.
+- The deployment policy has the `decision` `non_identity`.
+- Neither `service_auth_401_redirect` nor `managed_oauth` is `true`.
+- If the output is empty, the sign-in lacks the `access.read` permission. Run `cf auth create` again.
+
+[docs/infrastructure.md](https://github.com/lefmarna/harnavel/blob/main/docs/infrastructure.md#cloudflare) explains why each setting matters. If a value is wrong, a person fixes it in the dashboard.
+
+### Check on screen
 
 | Where | Expected setting |
 | --- | --- |
-| Cloudflare **SSL/TLS > Overview** | Custom SSL/TLS set to Full (strict) |
-| Cloudflare **SSL/TLS > Edge Certificates** | Always Use HTTPS On; Universal SSL enabled |
-| Cloudflare **Rules > Overview** | One Transform Rule per environment; no encryption-mode override rules |
-| Cloudflare **Rules > Settings** (Managed Transforms) | Remove visitor IP headers Off |
-| Cloudflare **Network** | Pseudo IPv4 not set to Overwrite Headers |
-| Cloudflare **Security > Settings** | Bot Fight Mode Off; Cloudflare Free Managed Ruleset On |
-| Cloudflare **Caching > Configuration** | Browser Cache TTL set to Respect Existing Headers |
-| Zero Trust **Integrations > Identity providers** | Cloudflare enabled with Restrict to account members On |
-| Zero Trust **Access controls > Access settings** | Return 401 response for non-browser traffic Off |
-| Each Zero Trust application | 401 Response for Service Auth policies and Managed OAuth Off |
-| XServer 「サーバーキャッシュ設定」, 「Xアクセラレータ」, 「ブラウザキャッシュ設定」 | All OFF |
-| XServer 「SSL設定」 | ON for the domain and subdomain |
+| Cloudflare **Rules > Overview** | Each environment's Transform Rule is active, and its expression includes `and ssl` |
+| Cloudflare **SSL/TLS > Edge Certificates** | Universal SSL is active |
+| Cloudflare **Security > Settings** | Cloudflare Free Managed Ruleset is on |
+| Cloudflare **Caching > Configuration** | Browser Cache TTL is Respect Existing Headers |
+| Zero Trust **Access controls > Applications** | For your hosts, only the certificate renewal application has a Bypass |
+| Zero Trust **Integrations > Identity providers** | Restrict to account members is on for `Cloudflare` |
+| XServer 「サーバーキャッシュ設定」 (server cache), 「Xアクセラレータ」 (X Accelerator), and 「ブラウザキャッシュ設定」 (browser cache) | All off |
+| XServer 「SSL設定」 (SSL) | On for your domain and subdomain |
 
 ---
 

@@ -1,35 +1,45 @@
 [[日本語|はじめに]] | **English**
 
-This page walks through running the Harnavel template locally and initializing a derived app up to its first local commit.
+This page takes you from running the template locally to creating your own derived app and making its first commit.
 
-## Prerequisites
+- If you only want to try it out, stop after "1. Run it locally".
+- If you want to build an app, go on to "2. Create a derived app". You can skip step 1.
 
-| Tool | Purpose |
+## What you need
+
+On macOS or Linux, have these ready. Recent versions of macOS come with `rsync` and `jq`.
+
+| Tool | Use |
 | --- | --- |
-| Git | Source control and worktrees |
-| Docker (Compose v2) | Runs Nginx, PHP, MariaDB, and Mailpit |
-| [mise](https://mise.jdx.dev/) | Pins Node and pnpm versions and runs tasks (`mise run …`) |
-| rsync | Used by the deploy-contract unit tests (`pnpm test:unit`) |
-| Orca (optional) | Automates worktree setup and launches AI agents (`git worktree` works without it) |
+| Git | Source control |
+| Docker (Compose v2, such as Docker Desktop on macOS) | Runs Nginx, PHP, MariaDB, and Mailpit |
+| [mise](https://mise.jdx.dev/) | Installs Node and pnpm, and runs tasks |
+| rsync, jq | Used by the unit tests that run before each commit. You can't commit without them |
 
-You do not need PHP or Composer on the host; they run inside the `app` container. `mise` installs the pinned Node and pnpm versions from `mise.toml`. The included shell scripts assume macOS or Linux.
+You don't need to install PHP, Composer, Node, or pnpm yourself. PHP and Composer run inside a container, and mise installs fixed versions of Node and pnpm.
 
-If you plan to grow `GLOSSARY.md` and `docs/adr/` interactively with AI agents, installing [mattpocock/skills](https://github.com/mattpocock/skills) locally is recommended though not required to start (see [[Working with AI Agents|Working-with-AI-Agents]]).
+After you install mise, [turn it on in your shell](https://mise.jdx.dev/getting-started.html) (`mise activate`). Otherwise your shell can't find the `pnpm` and `node` commands in this guide.
 
-## 1. Run the template locally
+Install these only when you need them.
 
-Start by running the template itself to inspect the development environment and bundled features.
+- [Orca](https://github.com/stablyai/orca): prepares worktrees automatically
+- [`gh`](https://cli.github.com/): used for checks before and after you deploy ([[Verification Checklist|Verification-Checklist]])
+- [`cf`](https://developers.cloudflare.com/cf/get-started/): checks Cloudflare settings from the command line ([[Verification Checklist|Verification-Checklist]])
+
+## 1. Run it locally
+
+Start Docker, then run these commands.
 
 ```bash
 git clone https://github.com/lefmarna/harnavel.git
 cd harnavel
-mise trust        # if mise asks to trust the config file
+mise trust
 mise run setup
 ```
 
-`mise run setup` takes a few minutes on the first run (including image build) and automates dependency installation, Vite+ pre-commit hooks, `.env` generation (ports and databases), container startup, `composer install`, `APP_KEY` generation, initial migration/seeding, and the frontend build.
+`mise run setup` installs dependencies, creates `.env`, starts the containers, prepares the database, and builds the frontend. The first run downloads and builds images, so it can take several minutes. If it fails partway, fix the cause and run it again.
 
-Check the generated URLs and database names:
+When it finishes, show the addresses.
 
 ```bash
 mise run dev:info
@@ -37,80 +47,111 @@ mise run dev:info
 
 ```text
 Web: http://localhost:20000
-Vite: http://localhost:20001（pnpm dev 実行時）      # while pnpm dev runs
-E2E: http://localhost:20005（Playwright 実行時）     # while Playwright runs
+Vite: http://localhost:20001（pnpm dev 実行時）
+E2E: http://localhost:20005（Playwright 実行時）
 Mailpit: http://localhost:20004
 DB: app
-...
+Compose: dev-xxxxxxxxxxxx
+共有環境: dev-xxxxxxxxxxxx-infra
 ```
 
-### Verify locally
-
-Open `http://localhost:20000` and sign in with the seeded user (created only in the local and testing environments):
+「実行時」 means "while it's running", and 「共有環境」 is the environment shared by all worktrees. Open `http://localhost:20000` and sign in as the test user.
 
 - Email: `test@example.com`
 - Password: `Test1234`
 
-Registration and password-reset mail arrives in Mailpit (`http://localhost:20004`). See [[Features and Customization|Features-and-Customization]] for what ships out of the box.
+If you see the dashboard, it works. Email sent by the app arrives in Mailpit (`http://localhost:20004`).
 
-### Editing the frontend and stopping containers
+While you edit pages, keep `pnpm dev` running. Keep using `http://localhost:20000` in the browser. Your changes appear there right away.
 
-- Start Vite with `pnpm dev` while editing React or CSS (right after setup, the app serves built assets).
-- Stop containers when done:
-  ```bash
-  mise run down         # removes this checkout's containers; database data stays
-  mise run infra:stop   # also stops the shared MariaDB and Mailpit
-  ```
+To stop, run these commands. Database data stays. If you added environments with `git worktree`, run `mise run down` in each of them first. The second line stops the shared MariaDB and Mailpit.
+
+```bash
+mise run down
+mise run infra:stop
+```
+
+To start again, start Docker and run this command. It also starts the shared MariaDB and Mailpit.
+
+```bash
+mise run up
+```
+
+Without `pnpm dev`, you see the pages as they were last built. If you changed any page code, rebuild with `mise run assets`.
+
+If something goes wrong, see [[Troubleshooting]].
 
 ## 2. Create a derived app
 
-Initialize a derived app while preserving shared Git history with the template. Stop at a local commit here; the first push to GitHub happens only after infrastructure preparation is complete.
+This section ends with a local commit. **Don't push to GitHub until "2-4. Where to go next".** Pushing to `main` or `develop` starts a deployment.
 
 ### 2-1. Prepare the repository
 
-Create an empty GitHub repository (for example `my-app`), clone Harnavel, rename its remote to `template`, and add your repository as `origin`:
+Create an empty repository on GitHub, such as `my-app`, and run these commands. If you make it private, you need a [paid GitHub plan](https://github.com/lefmarna/harnavel/wiki/Architecture-and-Design#ci) to deploy.
 
 ```bash
 git clone https://github.com/lefmarna/harnavel.git my-app
 cd my-app
 git remote rename origin template
-git remote add origin git@github.com:<you>/my-app.git
+git remote add origin git@github.com:<your-account>/my-app.git
+git branch --unset-upstream
 ```
 
-- Keeping shared history with `template` makes future [[Syncing with the Template|Syncing-with-the-Template]] pulls clean (GitHub's "Use this template" creates an unrelated history).
-- This clone is your **primary checkout**. It owns the shared database directory (`storage/mariadb`) and registered environment path, so never move or delete it later.
+The last line detaches `main` from the template. If you skip it, `git push` tries to push to the template.
 
-### 2-2. Initialize app-specific files (`project-docs-init`)
+- Don't use GitHub's "Use this template" button. It cuts the history, which makes template updates harder to pull in.
+- This checkout is your **primary checkout** (error messages call it 「主 Worktree」). It holds the shared database files, so don't move or delete it later.
 
-**Before** running `mise run setup` for the first time, ask an AI agent in the primary checkout to run [`project-docs-init`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/project-docs-init/SKILL.md) (or edit the same files manually following the same rules).
+### 2-2. Make it your app
 
-| Input | Example | Notes |
+**Do this before `mise run setup`.** Choose these values.
+
+| Item | Example | How to choose |
 | --- | --- | --- |
-| App notes | `old_docs/` | Notes on purpose, users, and domain terms (defaults to `old_docs/`) |
-| `APP_NAME` | `my-app` | kebab-case |
-| `DB_DATABASE` | `my_app` | snake_case |
-| `DEV_PORT_BASE` | `20100` | A 100-port block. The template uses `20000`, so assign `20100`, `20200`, … per app |
+| `APP_NAME` | `my-app` | Lowercase with hyphens |
+| `VITE_APP_NAME` | `My App` | The name shown on screen. Japanese is fine |
+| `DB_DATABASE` | `my_app` | Lowercase with underscores |
+| `DEV_PORT_BASE` | `20100` | A multiple of 100 that no other app uses. The template uses `20000` |
+| Context folder | `old_docs/` | A folder where you put notes on the app's purpose, users, and terms beforehand |
 
-The skill initializes project files and cleans up template-only files per [TADR-0003](https://github.com/lefmarna/harnavel/blob/main/docs/adr/template/0003-template-ownership.md):
+Start an AI agent in the primary checkout (you don't need containers for this step) and ask for the [`project-docs-init`](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/project-docs-init/SKILL.md) skill. The skill does the following and asks you to approve the diff. Because setup hasn't run yet, you may see failed checks when the agent finishes a turn. You can ignore them at this point.
 
-- Initializes `README.md` (from the derived-app scaffold), `AGENTS.md`, `GLOSSARY.md`, `docs/infrastructure.md`, and App ADRs as needed
-- Updates `.env.example` (app name, database name, port block) and `public/manifest.webmanifest`
-- Deletes `README.en.md` (the template's English introduction)
-- Deletes `LICENSE` and `.github/SECURITY.md` and sets `license` in `composer.json` to `proprietary` so Harnavel's MIT license and security channel are not inherited by mistake (add your own license if publishing as open source). Keeps `THIRD_PARTY_NOTICES.md`.
+- Rewrites `README.md`, `AGENTS.md`, `GLOSSARY.md`, and `docs/adr/` for your app
+- Puts the names and ports in `.env.example` and `public/manifest.webmanifest`
+- Deletes the template's `README.en.md`, `LICENSE`, and `.github/SECURITY.md`
+- Sets `license` in `composer.json` to `proprietary`
 
-### 2-3. Set up the environment and commit locally
+Keep `THIRD_PARTY_NOTICES.md`. If you publish the app as open source, add your own license.
+
+If you don't use an agent, open Step 2 of the [skill's instructions](https://github.com/lefmarna/harnavel/blob/main/.agents/skills/project-docs-init/SKILL.md) and edit the listed files by hand.
+
+### 2-3. Run it and commit
+
+If the skill already ran `mise run setup`, skip the first two lines. If you don't want `old_docs/` in the repository, move it elsewhere first.
 
 ```bash
+mise trust
 mise run setup
 pnpm lint:docs
-git add -A && git commit -m "Initialize the app"
+node .agents/skills/project-docs-init/scripts/check-readme.mjs
+git add -A
+git commit -m "Set up the app"
 ```
 
-The pre-commit hook runs PHP static analysis (Larastan) and formatting inside the `app` container, so keep containers running when committing. Once this commit is in place, every additional worktree only needs `mise run setup` to inherit the same environment and harness.
+Keep the containers running when you commit. The pre-commit checks inspect PHP inside the container.
 
-> **Do not run `git push` yet.**
-> In a derived app, pushing to `main` or `develop` triggers `.github/workflows/delivery.yml`. Pushing before Cloudflare, XServer, GitHub Secrets, domain replacement, and `public/opengraph-image.jpg` are ready causes the first deployment to fail. Perform the first push only after completing [[Cloudflare Setup|Cloudflare-Setup]] and the preparation steps in [[Deployment and Operations|Deployment-and-Operations]].
+If the URLs from `mise run dev:info` use the ports you chose, you're done. You sign in, stop, and start the app the same way as in "1. Run it locally".
+
+### 2-4. Where to go next
+
+- **Deploy**: Start with [[Cloudflare Setup|Cloudflare-Setup]] and continue in order. You make the first push in [[Deployment and Operations|Deployment-and-Operations]].
+- **Start developing first**: Push `main` with this command and follow [[Development Environment|Development-Environment]].
+  ```bash
+  git push -u origin main
+  ```
+
+If you start developing first, `delivery` fails every time `main` changes. Until you add the secrets, it stops at "Validate deployment configuration" and never connects to a server. You can ignore that failure until you prepare the deployment. If any other step fails, fix the cause.
 
 ---
 
-← [[Architecture and Design|Architecture-and-Design]] · [[Development Environment|Development-Environment]] →
+← [[Harnavel Guide|Harnavel-Guide]] · [[Architecture and Design|Architecture-and-Design]] →

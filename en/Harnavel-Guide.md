@@ -1,41 +1,38 @@
 [[日本語|Home]] | **English**
 
-**Build with AI agents. Run multiple apps safely at low cost.**
+# Harnavel Guide
 
-Harnavel is a **shared Laravel 13 + Inertia React foundation** integrating an AI-agent harness, deterministic quality gates, defense-in-depth security, and pre-verified Cloudflare + XServer operations. It is built for continuously developing and operating multiple applications (**derived apps**), not copying once and leaving behind.
+Harnavel is a template for building Laravel 13 and Inertia React apps with AI agents and running them at low cost. It comes with a local development environment, automated checks, and deployment to Cloudflare and XServer, a Japanese shared hosting provider.
 
-> UI copy, code comments, and the root README are in Japanese, targeting [XServer](https://www.xserver.ne.jp/) (a Japanese shared-hosting service) behind Cloudflare. In-repository docs and ADRs are in English.
+This guide calls an app made from the template a **derived app**. A derived app can keep pulling in template improvements after you create it.
 
-## Core strengths
+## Find what you need
 
-- **Harness Engineering**: Bounds non-deterministic AI output and dynamic typing with deterministic checks: strict static analysis with custom rules, architecture and contract tests, mutation testing, automatic E2E screen coverage, and an end-of-turn verification hook. *(Does not guarantee zero bugs; human review remains essential.)*
-- **A fast user experience that is also strong on SEO**: Pairs SPA-like navigation through Inertia.js with per-page metadata rendered on the server, achieving SEO close to SSR without SSR.
-- **AI agents reach the infrastructure too**: XServer officially provides an API, a CLI, and an MCP server, and the bundled `runtime-investigate` skill lets the same agent take you from local implementation to production incident investigation.
-- **Defense-in-depth security**: Combines Cloudflare WAF, DDoS protection, and Access with Apache-level origin protection and Laravel-level passkeys, session revocation, strict CSP, rate limits, and daily vulnerability remediation on shared hosting.
-- **Lifecycle cost performance**: One ~¥1,000/month XServer plan plus Cloudflare's free tiers hosts multiple apps with separate databases (e.g., ~¥100/month per app across 10 apps), and the design also curbs AI, CI, and maintenance costs.
-- **A foundation that evolves**: Three-tier ownership lets template upgrades flow into derived apps and reusable improvements flow back into the template.
+| I want to | Read |
+| --- | --- |
+| Run it locally or create a derived app | [Getting Started](https://github.com/lefmarna/harnavel/wiki/Getting-Started) |
+| Understand the overall design, security, and cost | [Architecture and Design](https://github.com/lefmarna/harnavel/wiki/Architecture-and-Design) |
+| Work in parallel with worktrees, or look up a command | [Development Environment](https://github.com/lefmarna/harnavel/wiki/Development-Environment) |
+| See what is built in and where to replace it | [Features and Customization](https://github.com/lefmarna/harnavel/wiki/Features-and-Customization) |
+| Hand work to an AI agent | [Working with AI Agents](https://github.com/lefmarna/harnavel/wiki/Working-with-AI-Agents) |
+| Learn about the tests and CI | [Testing and Quality](https://github.com/lefmarna/harnavel/wiki/Testing-and-Quality) |
+| Deploy for the first time | [Cloudflare Setup](https://github.com/lefmarna/harnavel/wiki/Cloudflare-Setup) → [Deployment and Operations](https://github.com/lefmarna/harnavel/wiki/Deployment-and-Operations) → [Verification Checklist](https://github.com/lefmarna/harnavel/wiki/Verification-Checklist) |
+| Pull in template updates | [Syncing with the Template](https://github.com/lefmarna/harnavel/wiki/Syncing-with-the-Template) |
+| Fix an error | [Troubleshooting](https://github.com/lefmarna/harnavel/wiki/Troubleshooting) |
 
-See [[Architecture and Design|Architecture-and-Design]] for how each works, its assumptions, and the cost details.
+## Strengths
 
-## When it is not a fit
+- **Automated checks back up AI output**: Static analysis, tests, mutation testing, and checks at the end of each agent turn catch bad changes early. They don't guarantee bug-free code, so combine them with human review.
+- **One contract runs several apps**: You need one XServer contract at around 1,000 yen a month and Cloudflare's free plans.
+- **Layered defenses on shared hosting**: Cloudflare, the web server, and Laravel each have their own protections.
+- **SEO without SSR**: The server puts each page's metadata in the initial HTML.
+- **Agents can inspect live environments**: With read-only access, they can check XServer logs and Cloudflare settings.
 
-- Apps requiring **long-running processes** such as queue workers, SSR, or WebSockets.
-- Projects requiring **compatibility or long-term stability guarantees** (Harnavel is the author's personal foundation and evolves as needed).
+## When it isn't a fit
 
-## Start from your goal
-
-- **Try locally or create a derived app** → [[Getting Started|Getting-Started]]
-- **Explore architecture, security boundaries, and costs** → [[Architecture and Design|Architecture-and-Design]]
-- **Use parallel worktrees and everyday commands** → [[Development Environment|Development-Environment]]
-- **Review bundled features and customization points** → [[Features and Customization|Features-and-Customization]]
-- **Work with AI agents (skills, hooks, MCP, XServer API / CLI)** → [[Working with AI Agents|Working-with-AI-Agents]]
-- **Understand quality gates, custom rules, mutation, and CI** → [[Testing and Quality|Testing-and-Quality]]
-- **Deploy, operate, and verify on Cloudflare + XServer** → [[Cloudflare Setup|Cloudflare-Setup]] · [[Deployment and Operations|Deployment-and-Operations]] · [[Verification Checklist|Verification-Checklist]]
-- **Pull template upgrades or feed improvements back** → [[Syncing with the Template|Syncing-with-the-Template]]
-- **Fix errors** → [[Troubleshooting]]
-
-Canonical design rationale and operational facts live in [`AGENTS.md`](https://github.com/lefmarna/harnavel/blob/main/AGENTS.md) and [`docs/`](https://github.com/lefmarna/harnavel/tree/main/docs) inside the repository.
+- Your app needs a long-running process, such as a queue worker, SSR, or WebSockets.
+- You need guaranteed compatibility or long-term stability. This is the author's personal development base, and it changes as needed.
 
 ---
 
-[[Architecture and Design|Architecture-and-Design]] →
+[[Getting Started|Getting-Started]] →
