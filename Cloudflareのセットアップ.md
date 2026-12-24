@@ -20,8 +20,8 @@
 
 設定中も運用中も、次の 2 つは変えません。一時的に緩めると、秘密ヘッダーが漏れたり、直接アクセスを許したりします。
 
-- Web 用の DNS レコードは、常に **Proxied** にする
-- 暗号化モードは、常に **Full (strict)** にする
+- Web 用の DNS レコードは、常に **Proxied** にします
+- 暗号化モードは、常に **Full (strict)** にします
 
 ### このページの例
 
@@ -63,8 +63,8 @@
 
 1. ネームサーバーを変更できる独自ドメインを用意します。
 2. Cloudflare のアカウントを作り、**2 要素認証を有効にします。** ほかの人が Develop を見る場合は、**Members** から次のように招待します。
-   - 権限は `Minimal Account Access` にする。ルールを読める権限を付けると、秘密ヘッダーの値も読まれる
-   - **2FA Enforcement** を有効にし、全員に 2 要素認証を求める
+   - 権限は `Minimal Account Access` にします。ルールを読める権限を付けると、秘密ヘッダーの値も読まれます
+   - **2FA Enforcement** を有効にし、全員に 2 要素認証を求めます
 3. ダッシュボードの **Zero Trust** を開き、チーム名を決めて Free プランを選びます。支払い情報の入力が必要ですが、請求はされません。チーム名は、ログイン画面の URL（`https://<チーム名>.cloudflareaccess.com/`）に出ます。
 4. GitHub のリポジトリの **Settings > Environments** で、`Develop` と `Production` を作ります。GitHub Free では、公開リポジトリでしか使えません。
 
@@ -182,7 +182,7 @@ Proxied のまま、DNS 認証で発行します。
 
 ## 7. 秘密ヘッダーを設定する
 
-1. 秘密値を作ります。**Develop と Production では、必ず別の値にします。**
+1. 秘密ヘッダーの値を作ります。**Develop と Production では、必ず別の値にします。**
    ```bash
    openssl rand -hex 32
    ```
@@ -194,12 +194,12 @@ Proxied のまま、DNS 認証で発行します。
    | 式 | `(http.host eq "dev.example.com" and ssl)` | `(http.host in {"example.com" "www.example.com"} and ssl)` |
    | 操作 | Set static | Set static |
    | ヘッダー名 | `X-Cloudflare-Proxy-Secret` | `X-Cloudflare-Proxy-Secret` |
-   | 値 | Develop の秘密値 | Production の秘密値 |
+   | 値 | Develop の秘密ヘッダーの値 | Production の秘密ヘッダーの値 |
 
-   式の `and ssl` は消さないでください。平文の HTTP で秘密値を送らないための条件です。
+   式の `and ssl` は消さないでください。平文の HTTP で秘密ヘッダーの値を送らないための条件です。
 3. GitHub の同じ環境の secret `CLOUDFLARE_PROXY_SECRET` に、同じ値を登録します。
 
-秘密値は、この 2 か所だけに置きます。`.env` やリポジトリには書きません。漏れると、Cloudflare と Access を通さずに XServer へ直接アクセスできてしまいます。漏れたときの手順は [[デプロイと運用]] にあります。
+秘密ヘッダーの値は、この 2 か所だけに置きます。`.env` やリポジトリには書きません。漏れると、Cloudflare と Access を通さずに XServer へ直接アクセスできてしまいます。漏れたときの手順は [[デプロイと運用]] にあります。
 
 XServer が秘密ヘッダーを照合し始めるのは、初回デプロイのあとです。
 
@@ -209,8 +209,8 @@ Develop と、公開前に隠しておきたい Production で行います。Pro
 
 ### 8-1. ログイン方法を確認する
 
-- **Integrations > Identity providers** に `Cloudflare` があり、**Restrict to account members** が On になっている。なければ **Add new identity provider** で追加する
-- **Access controls > Access settings** の **Return 401 response for non-browser traffic** が Off になっている
+- **Integrations > Identity providers** に `Cloudflare` があり、**Restrict to account members** が On になっています。なければ **Add new identity provider** で追加します
+- **Access controls > Access settings** の **Return 401 response for non-browser traffic** が Off になっています
 
 ### 8-2. デプロイ用の Service Token を作る
 
@@ -230,7 +230,7 @@ Develop と、公開前に隠しておきたい Production で行います。Pro
 | `my-app-develop-delivery` | Service Auth | Service Token: `my-app-develop-delivery` | なし |
 | `acme-challenge-bypass` | Bypass | Everyone | なし |
 
-メールアドレスは、その人が Cloudflare にログインするときのものです。見せたい人が複数いるときは、`my-app-develop-allow` の Include に足します。Require に並べると、誰も通れません。
+メールアドレスは、その人が Cloudflare にログインするときのものです。見せたい人が複数いるときは、`my-app-develop-allow` の Include に追加します。Require に並べると、誰も通れません。
 
 ### 8-4. アプリケーションを作る
 
@@ -269,11 +269,11 @@ XServer は、`/.well-known/acme-challenge/` へのアクセスで証明書を�
 
 | 画面 | 設定 | 値 | 理由 |
 | --- | --- | --- | --- |
-| **Security > Settings** | Bot Fight Mode | **Off** | `delivery` の検証を止めることがあり、例外を作れない |
-| **Security > Settings** | Cloudflare Free Managed Ruleset | On | 一般的な攻撃を防ぐ |
-| **Network** | Pseudo IPv4 | Overwrite Headers 以外 | 訪問者の IP アドレスが変わってしまう |
-| **Rules > Settings** | Remove visitor IP headers | Off | 訪問者の IP アドレスが届かなくなる |
-| **Caching > Configuration** | Browser Cache TTL | Respect Existing Headers | アプリの指定をそのまま使う |
+| **Security > Settings** | Bot Fight Mode | **Off** | `delivery` の検証をブロックすることがあり、例外を作れません |
+| **Security > Settings** | Cloudflare Free Managed Ruleset | On | 一般的な攻撃を防ぎます |
+| **Network** | Pseudo IPv4 | Overwrite Headers 以外 | 訪問者の IP アドレスが変わってしまいます |
+| **Rules > Settings** | Remove visitor IP headers | Off | 訪問者の IP アドレスが届かなくなります |
+| **Caching > Configuration** | Browser Cache TTL | Respect Existing Headers | アプリの指定をそのまま使います |
 
 ページ全体や `/up` をキャッシュするルールは作りません。
 
