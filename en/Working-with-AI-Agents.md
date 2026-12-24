@@ -1,6 +1,6 @@
 [[日本語|AIエージェントとの開発]] | **English**
 
-The repository includes settings for Claude Code, Codex, and Antigravity. This page covers what to prepare before you hand work to an agent, and what runs automatically.
+The repository includes settings for Claude Code, Codex, and Antigravity. This page covers what to prepare before you hand work to an agent, and how the harness (such as the stop hook and bundled skills) supports agent output.
 
 ## Get started
 

@@ -33,14 +33,17 @@ Improvements to the foundation go into the template, and each derived app pulls 
 
 ## Enforce rules with checks, not prose
 
-The output of AI agents varies. Harnavel turns as many rules as it can into automated checks.
+The output of AI agents varies, and in a dynamically typed language like PHP, some mistakes only surface at runtime. Instead of relying on prompts to repeat rules, Harnavel uses **harness engineering**—shaping the development environment and automated checks as a whole to keep agent output reliable.
 
-- **Design rules are checked too**: Custom static analysis rules and tests cover rules such as keeping secrets out of logs and not using queues.
+At the core is turning mechanically checkable rules into **deterministic** checks (checks that always return the same result for the same code). Returning results right after a change lets the agent catch its own mistakes and fix them.
+
+- **Design rules are checked deterministically too**: Custom static analysis rules and tests enforce Harnavel-specific design rules such as keeping secrets out of logs and not using queues.
 - **Tests are the specification**: Every behavior change starts with a failing test.
 - **Test strength is measured**: Mutation testing breaks important logic on purpose and confirms that the tests notice.
-- **Instructions stay few**: Skills and guidelines are kept or dropped based on their measured effect.
+- **Stop hook and isolated environments support self-correction**: Checks run automatically at the end of an agent turn, returning failures so the agent can fix them. Separating containers and databases per worktree keeps parallel tasks from interfering with each other.
+- **Instructions stay few**: Skills and guidelines are kept or dropped based on their measured effect. When the same mistake keeps happening, Harnavel prefers adding a check over adding more prose.
 
-Passing checks doesn't mean there are no bugs or vulnerabilities. A person should review these changes directly ([docs/testing-as-spec.md](https://github.com/lefmarna/harnavel/blob/main/docs/testing-as-spec.md)).
+Even with a harness in place, AI output itself doesn't become deterministic, and passing checks doesn't mean there are no bugs or vulnerabilities. A person should review these changes directly ([docs/testing-as-spec.md](https://github.com/lefmarna/harnavel/blob/main/docs/testing-as-spec.md)).
 
 - Security design
 - Migrations

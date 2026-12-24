@@ -269,7 +269,7 @@ XServer は、`/.well-known/acme-challenge/` へのアクセスで証明書を�
 
 | 画面 | 設定 | 値 | 理由 |
 | --- | --- | --- | --- |
-| **Security > Settings** | Bot Fight Mode | **Off** | `delivery` の検証をブロックすることがあり、例外を作れません |
+| **Security > Settings** | Bot Fight Mode | **Off** | `delivery` による検証リクエストをブロックすることがあり、例外を作れません |
 | **Security > Settings** | Cloudflare Free Managed Ruleset | On | 一般的な攻撃を防ぎます |
 | **Network** | Pseudo IPv4 | Overwrite Headers 以外 | 訪問者の IP アドレスが変わってしまいます |
 | **Rules > Settings** | Remove visitor IP headers | Off | 訪問者の IP アドレスが届かなくなります |

@@ -1,6 +1,6 @@
 [[日本語|テストと品質チェック]] | **English**
 
-This page explains how to run the tests and checks, which custom rules exist, and what CI does.
+This page explains how to run Harnavel's deterministic checks (tests and automated checks that always return the same result for the same code), which custom rules exist, and what CI does.
 
 ## Common commands
 
